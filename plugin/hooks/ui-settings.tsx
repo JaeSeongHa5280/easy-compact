@@ -804,7 +804,8 @@ export function drawCompactTiming(
   const num = (n: number) => ctxNumText(n, contextWindowNow(), s.ctxUnit)
   const bandLabels = rangeBands().map(([a, b]) => bandName(a, b))
   const manualLabel = L('직접 입력…', 'Enter a size…')
-  const allNote = <Text key="cmp-all" dimColor>{L('모든 세션에 적용', 'All sessions')}</Text>
+  const allText = L('모든 세션', 'All sessions')
+  const allNote = <Text key="cmp-all">{allText}</Text>
   const rangeSelect = (value: string) =>
     choiceControl(
       ui,
@@ -877,12 +878,12 @@ export function drawCompactTiming(
         'It’s time to compact once the context is inside this band. Applies to all sessions right away.',
       ),
       [allNote, rangeSelect(`${d.rangeStart}-${d.rangeEnd}`)],
-      choiceW([...bandLabels, manualLabel]) + widthOf(L('모든 세션에 적용', 'All sessions'), isTerminal) + 1,
+      choiceW([...bandLabels, manualLabel]) + widthOf(allText, isTerminal) + 1,
       [isLean ? rangeNow : null, errLine].filter(x => x !== null),
     )
     const starBand = starAt >= 0 ? rangeBands()[starAt]! : null
     const isStarOn = starBand !== null && d.rangeStart === starBand[0] && d.rangeEnd === starBand[1]
-    const pickStar = L('이 구간으로', 'Use this range')
+    const pickStar = L('컴팩트 구간으로', 'Set as compact range')
     const recommend =
       starBand && opt?.at != null && !isStarOn ? (
         <Box key="cmp-recommend" columnGap={1} alignItems="center" flexWrap="wrap" marginTop={1}>
@@ -891,7 +892,7 @@ export function drawCompactTiming(
               {L(`★ 추천 ${bandName(starBand[0], starBand[1])}`, `★ Suggested ${bandName(starBand[0], starBand[1])}`)}
             </Text>
           </Box>
-          <Text dimColor>{L(`· 최적(${num(opt.at)})이 든 구간`, `· has the best size (${num(opt.at)})`)}</Text>
+          <Text dimColor>{L(`· 최적 ${num(opt.at)}`, `· best ${num(opt.at)}`)}</Text>
           <Button key="cmp-recommend-pick" label={pickStar} variant="secondary" onPress={() => edit({ ...d, follow: true, rangeStart: starBand[0], rangeEnd: starBand[1] })} />
         </Box>
       ) : null
@@ -1154,7 +1155,7 @@ export function drawCompactTiming(
           }}
         />,
       ],
-      choiceW([...bandLabels, manualLabel]) + widthOf(L('모든 세션에 적용', 'All sessions'), isTerminal) + 12,
+      choiceW([...bandLabels, manualLabel]) + widthOf(allText, isTerminal) + 12,
       [status, errLine].filter(x => x !== null),
     )
     rows = [
@@ -1193,7 +1194,7 @@ export function drawCompactTiming(
           `Applies to this session only; a new session starts at ${autoName(autoFresh.start, autoFresh.end)}. When an answer ends past the start, it saves and compacts. If work goes past the end, it pauses, saves, compacts and then continues. Turn it on from the [Compact] popup.`,
         ),
         [
-          <Text key="auto-this" dimColor>
+          <Text key="auto-this">
             {L('이 세션', 'This session')}
           </Text>,
           choiceControl(ui, 'auto-range-select', autoChoices, autoNowValue, v => {

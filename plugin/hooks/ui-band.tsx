@@ -60,33 +60,36 @@ export type LineFit = { el: unknown; width: number; over: boolean }
 
 const SEP = ' · '
 
-function lineWidth(cells: readonly LineCell[]): number {
+const SPACED_GAP = 2
+
+function lineWidth(cells: readonly LineCell[], spaced = false): number {
   const isTerm = onTerminal()
+  if (spaced) return cells.reduce((sum, c) => sum + widthOf(c.text, isTerm), 0) + SPACED_GAP * Math.max(0, cells.length - 1)
   return cells.reduce((sum, c, i) => sum + widthOf((i === 0 ? '' : SEP) + c.text, isTerm), 0)
 }
 
-export function fitLine(ui: Ui, cells: readonly LineCell[], maxW: number | null, wrapW: number | null = maxW): LineFit {
+export function fitLine(ui: Ui, cells: readonly LineCell[], maxW: number | null, wrapW: number | null = maxW, spaced = false): LineFit {
   const { Box } = ui
   let list = [...cells]
   if (maxW !== null) {
     const steps = [...new Set(cells.flatMap(c => (c.drop === undefined ? [] : [c.drop])))].sort((a, b) => a - b)
     for (const step of steps) {
-      if (lineWidth(list) <= maxW) break
+      if (lineWidth(list, spaced) <= maxW) break
       list = list.flatMap(c => (c.drop === step ? (c.short ? [c.short] : []) : [c]))
     }
   }
-  const width = lineWidth(list)
+  const width = lineWidth(list, spaced)
   if (list.length === 0) return { el: null, width: 0, over: false }
   const rowEl = (row: readonly LineCell[], key?: string) => (
-    <Box {...(key ? { key } : {})} flexWrap="wrap" alignItems="center">
+    <Box {...(key ? { key } : {})} flexWrap="wrap" alignItems="center" {...(spaced ? { columnGap: SPACED_GAP } : {})}>
       {row.map((c, i) => (
         <Box key={c.key} flexShrink={0}>
-          {c.el(i === 0)}
+          {c.el(spaced || i === 0)}
         </Box>
       ))}
     </Box>
   )
-  const rows = wrapW !== null && width > wrapW ? packRows(list, wrapW) : [list]
+  const rows = wrapW !== null && width > wrapW ? packRows(list, wrapW, spaced) : [list]
   return {
     el: rows.length === 1 ? rowEl(list) : <Box flexDirection="column">{rows.map(r => rowEl(r, `${r[0]!.key}-row`))}</Box>,
     width,
@@ -94,13 +97,13 @@ export function fitLine(ui: Ui, cells: readonly LineCell[], maxW: number | null,
   }
 }
 
-function packRows(list: readonly LineCell[], w: number): LineCell[][] {
+function packRows(list: readonly LineCell[], w: number, spaced = false): LineCell[][] {
   const isTerm = onTerminal()
   const rows: LineCell[][] = []
   let row: LineCell[] = []
   let rowW = 0
   for (const c of list) {
-    const add = widthOf((row.length === 0 ? '' : SEP) + c.text, isTerm)
+    const add = row.length === 0 ? widthOf(c.text, isTerm) : spaced ? SPACED_GAP + widthOf(c.text, isTerm) : widthOf(SEP + c.text, isTerm)
     if (row.length > 0 && rowW + add > w) {
       rows.push(row)
       row = [c]
@@ -372,6 +375,7 @@ export function bandGrid(
   spend: SpendShown | null,
   last: TurnSummary | null,
   leftW: number,
+  spaced = false,
 ): { limits: unknown; money: unknown | null; now: unknown } | null {
   const { Box } = ui
   const isTerm = surface === 'terminal'
@@ -403,7 +407,7 @@ export function bandGrid(
     )
   const qEl = q ? (
     <Box key="b-q" flexShrink={1} minWidth={0}>
-      {fitLine(ui, q, null).el}
+      {fitLine(ui, q, null, null, spaced).el}
     </Box>
   ) : null
   return { limits: <Box key="bg-limits">{drawLimitsLine(ui, surface, u, nowMs, show)}</Box>, money: rowEl('bg-money', groups.money), now: rowEl('bg-now', groups.now, qEl) }
@@ -419,8 +423,9 @@ export function fitEstimateLine(
   maxW: number | null,
   spend: SpendShown | null = null,
   wrapW: number | null = maxW,
+  spaced = false,
 ): LineFit {
-  return fitLine(ui, costCells(ui, u, nowMs, show, colors, isShort, spend), maxW, wrapW)
+  return fitLine(ui, costCells(ui, u, nowMs, show, colors, isShort, spend), maxW, wrapW, spaced)
 }
 
 export function drawEstimateLine(
@@ -591,9 +596,9 @@ export function drawBandPreview(
   )
 }
 
-export function fitLastTurnLine(ui: Ui, last: TurnSummary | null, maxW: number | null): LineFit {
+export function fitLastTurnLine(ui: Ui, last: TurnSummary | null, maxW: number | null, spaced = false): LineFit {
   const cells = lastTurnCells(ui, last)
-  return cells ? fitLine(ui, cells, maxW) : { el: null, width: 0, over: false }
+  return cells ? fitLine(ui, cells, maxW, maxW, spaced) : { el: null, width: 0, over: false }
 }
 
 export function lastTurnCells(ui: Ui, last: TurnSummary | null): LineCell[] | null {

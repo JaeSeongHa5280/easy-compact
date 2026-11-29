@@ -556,7 +556,7 @@ export function bandModeName(m: BandMode): string {
 export function bandModeUse(m: BandMode): string {
   return m === 'full'
     ? L('한도 · 비용 · 질문 줄과 컴팩트 버튼을 모두 보입니다.', 'Limits, cost and question rows with the Compact button.')
-    : L('세션 · 요청당 · 컨텍스트 · 캐시를 한 줄로 보입니다.', 'Session, per request, context and cache in one line.')
+    : L('세션 · 컨텍스트 · 캐시를 한 줄로 보입니다. 자리가 모자라면 요청당 · 이번 달 · 오늘 순으로 뺍니다.', 'Session, context and cache in one line. Short of room, it drops Per request, then This month, then Today.')
 }
 
 export const REVEAL_SQUARE: Record<Level, string> = { ok: '🟦', warn: '🟧', cut: '🟥' }

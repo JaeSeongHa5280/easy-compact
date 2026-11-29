@@ -4,6 +4,16 @@ All notable changes to easy-compact. Versions follow [Semantic Versioning](https
 
 **Update:** send Claude `Update this plugin: easy-compact (claude plugin marketplace update easy-compact, then claude plugin update easy-compact@easy-compact)`, or run those two lines in a shell, then restart Claude — see [Update](README.md#update).
 
+## [1.5.5] — 2026-11-29
+
+### Changed
+- **Clearer window buttons on the bar** — in the desktop app, **—** · **□** · **✕** were faint text and got lost next to the other buttons; they're now outlined buttons. VS Code and the terminal look the same as before.
+- **Which sessions a range applies to, in the compact timing card** — the *Compact range* row (all sessions) and the *Easy Auto range* row (this session) now say *All sessions* · *This session* in plain text instead of faint text. The suggested-range button is now **[Set as compact range]** (was **[Use this range]**): it sat right under the Easy Auto row and read as if it changed that range, but it sets the compact range. Its hint is shorter (*· best 450k*) so the line still fits.
+- **VS Code: spaces between bar items** — items are separated by spaces instead of *·*, so a wrapped line no longer starts with *·*.
+
+### Fixed
+- The **Bar size › One line** hint said the one-line bar shows the per-request cost, but when room runs short, per request, then this month, then today drop out first. The hint now says so.
+
 ## [1.5.4] — 2026-11-24
 
 ### Fixed

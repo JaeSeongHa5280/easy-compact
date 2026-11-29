@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.5.4-4c9be8" alt="Version 1.5.4">
+  <img src="https://img.shields.io/badge/version-1.5.5-4c9be8" alt="Version 1.5.5">
   <img src="https://img.shields.io/badge/Claude_Code-plugin-D97757" alt="Claude Code plugin">
   <img src="https://img.shields.io/badge/requires-Claude_Code_2.1.295%2B-4c9be8" alt="Requires Claude Code 2.1.295 or later">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license">
@@ -19,7 +19,7 @@
 <p align="center">
   <b>English</b> · <a href="README.ko.md">한국어</a>
   &nbsp;|&nbsp;
-  <a href="#requirements">Requirements</a> · <a href="#install">Install</a> · <a href="#update">Update</a> · <a href="#whats-new-in-154">What's new</a> · <a href="#features">Features</a> · <a href="#hide-fold-bring-it-back">Hide · bring back</a> · <a href="#bar-not-showing">Bar not showing?</a> · <a href="#something-wrong--report-it">Report a problem</a>
+  <a href="#requirements">Requirements</a> · <a href="#install">Install</a> · <a href="#update">Update</a> · <a href="#whats-new-in-155">What's new</a> · <a href="#features">Features</a> · <a href="#hide-fold-bring-it-back">Hide · bring back</a> · <a href="#bar-not-showing">Bar not showing?</a> · <a href="#something-wrong--report-it">Report a problem</a>
 </p>
 
 <p align="center">
@@ -113,9 +113,16 @@ No cloning into `~/.claude` and no `settings.json` edits are involved. Just want
 
 </details>
 
+## What's new in 1.5.5
+
+- **Clearer window buttons** — in the desktop app, the bar's **—** · **□** · **✕** are outlined buttons instead of faint text.
+- **Compact timing card** — *All sessions* · *This session* show plainly next to the Compact range and Easy Auto range, and the suggested-range button is now **[Set as compact range]**.
+- **VS Code** — spaces between bar items instead of *·*.
+- **Fixed** — the **One line** bar size hint now says what drops out first when room runs short (per request, this month, today).
+
 ## What's new in 1.5.4
 
-- **Fixed** — in VS Code, bar items you turned on (Today, This month, Compact range and others) were left out even when there was room. Now they're never dropped: when they don't fit on one line, they wrap onto the next.
+- **Fixed** — in VS Code, bar items you turned on (Today, This month, Compact range and others) were left out even when there was room. Now they wrap onto the next line instead — except while the compact confirm card is open, so the card's buttons keep their room. The **One line** bar size never shows limits, the compact range or the question row.
 
 ## What's new in 1.5.3
 
@@ -448,7 +455,7 @@ Also on the bar: this session's cost so far (yellow · orange · red at $10 · $
 
 <img src="docs/img/settings.png" width="640" alt="Overview → Compact: the compact range dropdown and the Cost by size table, colored by verdict, with Chosen and Now tags at the row ends">
 
-**Pick a compact range in the Overview tab.** The Simple view has the range dropdown in the *This session* card, with one line under it: the verdict (★ Best · good · fair · not advised) and the cost of one read, one question and a cold cache. The Detailed view adds the suggested range (★, with **[Use this range]**) and the **Cost by size** table in the Compact card — one read and one question per size (10 requests assumed × the current model's rates); a wider pane adds the cold-cache cost and how far each size is from the cheapest (★) — a narrow one drops the least important columns first. Cell colors are the verdicts (the table's **?** says which ranges are not advised), and the last column tags rows with *Now 73%* (the row your size is in, on blue) · *Chosen* · *Auto* (the Easy Auto range) — all of them when they land on one row. Picking applies to all sessions at once, and **Enter a size…** at the end of the dropdown sets a single size by number. Right below it is the **Easy Auto range** dropdown (from 1.0.1 — the same value as in Settings; from 1.1.0 it's this session's).
+**Pick a compact range in the Overview tab.** The Simple view has the range dropdown in the *This session* card, with one line under it: the verdict (★ Best · good · fair · not advised) and the cost of one read, one question and a cold cache. The Detailed view adds the suggested range (★, with **[Set as compact range]**) and the **Cost by size** table in the Compact card — one read and one question per size (10 requests assumed × the current model's rates); a wider pane adds the cold-cache cost and how far each size is from the cheapest (★) — a narrow one drops the least important columns first. Cell colors are the verdicts (the table's **?** says which ranges are not advised), and the last column tags rows with *Now 73%* (the row your size is in, on blue) · *Chosen* · *Auto* (the Easy Auto range) — all of them when they land on one row. Picking applies to all sessions at once, and **Enter a size…** at the end of the dropdown sets a single size by number. Right below it is the **Easy Auto range** dropdown (from 1.0.1 — the same value as in Settings; from 1.1.0 it's this session's).
 
 | Gauge and button | Means |
 |---|---|
@@ -515,7 +522,7 @@ Open it with **▯ Compact pane** at the bar's top right (in a terminal, **[Pane
 
 **The same bar and pane in the Claude Code extension's chat panel.** If you installed from the desktop app or a terminal, just restart VS Code. How it differs from the desktop app:
 
-- **Narrow panel: buttons on top** — in a narrow panel (about 300 px, docked in a side bar) the **[Compact]** · **[Easy Auto]** · **◔** · **□** · **✕** row sits on top, with session, context and cache on the line below. Bar items that don't fit on one line wrap onto the next instead of being left out. On the confirm card the buttons come right under the title.
+- **Narrow panel: buttons on top** — in a narrow panel (about 300 px, docked in a side bar) the **[Compact]** · **[Easy Auto]** · **◔** · **□** · **✕** row sits on top, with session, context and cache on the line below. Bar items that don't fit on one line wrap onto the next instead of being left out (not while the confirm card is open). On the confirm card the buttons come right under the title.
 - **The pane opens with ◔** — a **◔** text button opens the Easy Compact pane instead of the gauge picture. A pane placed above the input keeps only its header while the confirm card is open.
 - **Narrow box: a folded pane** — a pane placed in the 12-line box above the input opens with its cards and setting rows folded. Cards show their name and a one-line summary (total, today's cost and so on); setting rows show their name and current value. Press one to open just that; what you open is remembered for that session only. The version button is in the settings tab, and the bar preview starts folded too — the real bar right below shows the change.
 - **✕ leaves a chip in the bar's place** — there's no toolbar below the input, so a folded bar stays as a **🟦 140k** chip (with Easy Auto) in the bar's place. Press it to open the bar again. No toast for folding or for turning Easy Auto on and off — the chip and the switch change right away.

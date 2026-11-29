@@ -41,6 +41,7 @@ export type BarData = {
   revealAbove?: boolean
   textCols?: number
   wrapsCells?: boolean
+  spacedCells?: boolean
 }
 
 export type BarActions = {
@@ -275,8 +276,9 @@ export function drawBar(ui: Ui, e: BarEvent, d: BarData, act: BarActions) {
   const W = e.props.bodyColumns
   const fitW = d.textCols ?? W
   const wrapsCells = d.wrapsCells === true && !isConfirming && clearAsk === null
+  const spaced = d.spacedCells === true
   const overOf = (f: ReturnType<typeof fitLine>, w: number) => ({ ...f, over: f.width > w })
-  const fitCells = (cells: Parameters<typeof fitLine>[1], w: number) => (wrapsCells ? overOf(fitLine(ui, cells, null, null), w) : fitLine(ui, cells, w))
+  const fitCells = (cells: Parameters<typeof fitLine>[1], w: number) => (wrapsCells ? overOf(fitLine(ui, cells, null, null, spaced), w) : fitLine(ui, cells, w, w, spaced))
   const isTerm = e.surface === 'terminal'
   const btnW = (label: string) => (isTerm ? cellsOf(label) + 4 : Math.ceil((textCh(label) * 12) / 13 + 1.6))
   const txtW = (text: string) => widthOf(text, isTerm)
@@ -322,9 +324,9 @@ export function drawBar(ui: Ui, e: BarEvent, d: BarData, act: BarActions) {
     }
     const costRight = d.stackButtons ? 0 : mode === 'min' ? cw + 2 + controlsW : hasLimitsLine ? (onCost ? cw : 0) : onCost ? cw + 2 + controlsW : controlsW
     const costW = availOf(costRight)
-    const cost = !u ? null : wrapsCells ? overOf(fitEstimateLine(ui, u, nowMs, show, sNow.sessionColors, mode !== 'full', null, spendNow, null), costW) : fitEstimateLine(ui, u, nowMs, show, sNow.sessionColors, mode !== 'full', costW, spendNow)
+    const cost = !u ? null : wrapsCells ? overOf(fitEstimateLine(ui, u, nowMs, show, sNow.sessionColors, mode !== 'full', null, spendNow, null, spaced), costW) : fitEstimateLine(ui, u, nowMs, show, sNow.sessionColors, mode !== 'full', costW, spendNow, costW, spaced)
     const lastW = availOf(onCost || d.stackButtons ? 0 : cw)
-    const last = !showLastLine ? null : wrapsCells ? fitCells(lastTurnCells(ui, lastSum) ?? [], lastW) : fitLastTurnLine(ui, lastSum, lastW)
+    const last = !showLastLine ? null : wrapsCells ? fitCells(lastTurnCells(ui, lastSum) ?? [], lastW) : fitLastTurnLine(ui, lastSum, lastW, spaced)
     const isOver = onCost || mode === 'min' ? (cost?.over ?? false) : (last?.over ?? false)
     return { cost, last, isOver }
   }
@@ -644,17 +646,17 @@ export function drawBar(ui: Ui, e: BarEvent, d: BarData, act: BarActions) {
   )
   const isAutoShown = sNow.bandFolded && sNow.bandAutoOpen
   const foldedLabel = revealLabel(!sNow.bandAutoOpen, u && u.contextTokens > 0 ? levelOf(u.contextTokens) : null, u && u.contextTokens > 0 ? `${u.contextEstimated ? '~' : ''}${ctxNumText(u.contextTokens, u.window, sNow.ctxUnit)}` : null)
+  const isClearWin = e.surface === 'desktop'
   const modeButton = withTip(`band-mode-box-${mode}`, (
     <Button
       key="band-mode"
       label={mode === 'full' ? '—' : '□'}
-      plain
-      dimColor
+      {...(isClearWin ? { variant: 'secondary' as const } : { plain: true as const, dimColor: true })}
       onPress={() => act.setBand(mode === 'full' ? 'min' : 'full')}
     />
   ), mode === 'full' ? L('한 줄로 줄이기', 'Shrink to one line') : L('전체로 펴기', 'Expand to full'))
   const closeButton = withTip(`band-close-box-${isAutoShown ? 'auto' : 'open'}`, (
-    <Button key="band-close" label="✕" variant="secondary" dimColor {...(e.surface === 'terminal' ? {} : { role: 'dismiss' as const })} onPress={async () => act.foldBand()} />
+    <Button key="band-close" label="✕" variant="secondary" {...(isClearWin ? {} : { dimColor: true })} {...(e.surface === 'terminal' ? {} : { role: 'dismiss' as const })} onPress={async () => act.foldBand()} />
   ), isAutoShown
     ? L('접습니다. 늦어지거나 캐시가 만료되면 다시 펼칩니다', 'Folds it. It opens again if it runs late or the cache expires')
     : d.revealAbove
@@ -806,7 +808,7 @@ export function drawBar(ui: Ui, e: BarEvent, d: BarData, act: BarActions) {
       )
     }
     const sideW = availOf(rightW + 2) - (whyText ? txtW(`${whyText} · `) + 1 : 0) - 3
-    const side = lineCells.length === 0 ? null : wrapsCells ? overOf(fitLine(ui, lineCells, null, null), Math.max(0, sideW)) : fitLine(ui, lineCells, Math.max(0, sideW), null)
+    const side = lineCells.length === 0 ? null : wrapsCells ? overOf(fitLine(ui, lineCells, null, null, spaced), Math.max(0, sideW)) : fitLine(ui, lineCells, Math.max(0, sideW), null, spaced)
     const isBelow = side !== null && side.over
     const cells = side === null || isBelow ? null : side.el
     const more = isBelow ? fitCells(lineCells, fitW - 2).el : null
@@ -906,7 +908,7 @@ export function drawBar(ui: Ui, e: BarEvent, d: BarData, act: BarActions) {
   if (d.stackButtons) return stacked(compactRow, [limitsLine, estimateLine, compactOnCost ? null : lastLine])
   const grid =
     isRegroup && limitsLine && !isNarrowTerminal && u
-      ? bandGrid(ui, e.surface, u, nowMs, show, sNow.sessionColors, spendNow, showLastLine ? lastSum : null, availOf(Math.max(controlsW, compactW(barLabel))))
+      ? bandGrid(ui, e.surface, u, nowMs, show, sNow.sessionColors, spendNow, showLastLine ? lastSum : null, availOf(Math.max(controlsW, compactW(barLabel))), spaced)
       : null
   if (grid) {
     const g1 = row('b-r1', grid.limits, controls, 'center')
