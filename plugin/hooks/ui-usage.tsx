@@ -1,5 +1,5 @@
 import type { CompactInputs, LiveTurn, Optimal, QuestionDetail, StepSwitch, TurnsOlder, TurnSummary, Usage } from '../types'
-import { approxUsd, wonRateText, average, PERM_HEX, compactPayoff, coldFor, estimateFor, fmtTokens, fmtUntil, fmtUsd, LEVEL_HEX, LEVEL_TEXT, levelOf, LITTLE_SHRINK, modelKey, modelName, ratesFor, rateHistory, thresholds, cacheWarnFor, sessionColorOf, ttlName, priceWarnings } from './cost'
+import { approxUsd, wonRateText, average, PERM_HEX, compactPayoff, coldFor, coldFreshAside, coldNextUsd, coldPick, coldWins, estimateFor, fmtTokens, fmtUntil, fmtUsd, LEVEL_HEX, LEVEL_TEXT, levelOf, LITTLE_SHRINK, modelKey, modelName, ratesFor, rateHistory, thresholds, cacheWarnFor, sessionColorOf, ttlName, priceWarnings } from './cost'
 import type { Rates } from './cost'
 import { OUTPUT_GUESS, SUMMARY_GUESS } from './optimal'
 import { contextWindowNow, SESSION_COLORS_DEFAULT } from './settings'
@@ -857,9 +857,15 @@ export function drawEfficiency(ui: Ui, u: Usage, sums: readonly TurnSummary[], n
     if (c) {
       second = (
         <Text wrap="wrap">
-          <Text dimColor>{L('캐시가 만료돼 다음 요청은 전체를 다시 씁니다. 지금 컴팩트하면 ', 'The cache expired, so the next request rewrites everything. Compacting now ')}</Text>
-          {c.compactUsd < c.continueUsd ? (
+          <Text dimColor>
+            {c.isReady
+              ? L('캐시가 만료됐지만 엔진이 요약을 미리 써 둬 다음 요청은 줄어 이어 갑니다. 지금 컴팩트하면 그 요약을 버려 ', 'The cache expired, but the engine already wrote a summary, so the next request continues smaller. Compacting now drops that summary and ')
+              : L('캐시가 만료돼 다음 요청은 전체를 다시 씁니다. 지금 컴팩트하면 ', 'The cache expired, so the next request rewrites everything. Compacting now ')}
+          </Text>
+          {coldWins(c) ? (
             <Text color="success" bold>{L(`${fmtUsd(c.continueUsd - c.compactUsd)} 이득`, `saves ${fmtUsd(c.continueUsd - c.compactUsd)}`)}</Text>
+          ) : c.isReady && c.readyUsd === null ? (
+            <Text bold color="error">{L(`${fmtUsd(c.compactUsd)} 듭니다`, `costs ${fmtUsd(c.compactUsd)}`)}</Text>
           ) : (
             <Text bold color="error">{L(`${fmtUsd(c.compactUsd - c.continueUsd)} 손해`, `costs ${fmtUsd(c.compactUsd - c.continueUsd)} more`)}</Text>
           )}
@@ -1266,11 +1272,15 @@ export function drawNow(
         ui,
         'k-cold',
         L('다음 요청', 'Next request'),
-        `${approxUsd(est.rewriteUsd)}`,
+        `${approxUsd(coldNextUsd(est))}`,
         est.reason === 'model'
           ? L(`모델이 바뀌어(${switchText(u.switchedFrom, u.model)}) 전체를 다시 씁니다`, `model switched (${switchText(u.switchedFrom, u.model)}), so it rewrites everything`)
-          : L('캐시가 만료돼 전체를 다시 씁니다', 'cache expired, so it rewrites everything'),
-        'error',
+          : est.readyUsd !== null
+            ? L(`엔진이 미리 쓴 요약을 붙여 줄어 이어 갑니다 · 안 붙으면 ${approxUsd(est.rewriteUsd)}`, `the engine attaches the summary it wrote and continues smaller · ${approxUsd(est.rewriteUsd)} if it isn't used`)
+            : est.isReady
+              ? L('엔진이 미리 쓴 요약이 붙으면 줄어듭니다 — 안 붙으면 이 값(전체를 다시 씀)', 'it shrinks if the engine attaches the summary it wrote — this is the value if it does not (rewrites everything)')
+              : L('캐시가 만료돼 전체를 다시 씁니다', 'cache expired, so it rewrites everything'),
+        est.readyUsd !== null ? LEVEL_TEXT[levelOf(u.contextTokens)] : 'error',
       ),
     )
   }
@@ -1313,9 +1323,31 @@ export function decisionLine(ui: Ui, u: Usage, sums: readonly TurnSummary[], now
     return (
       <Text wrap="wrap">
         {head(est.reason === 'model' ? withIcon('🔄', L('모델 바뀜', 'Model switched')) : withIcon('🧊', L('캐시 만료', 'Cache expired')), 'error')}
-        <Text>{L(` · 다음 요청 ${approxUsd(est.rewriteUsd)}`, ` · next request ${approxUsd(est.rewriteUsd)}`)}</Text>
-        {c === null ? null : c.compactUsd < c.continueUsd ? (
-          <Text>{L(` · 지금 컴팩트하면 ${approxUsd(c.continueUsd - c.compactUsd)} 덜 듭니다`, ` · compacting now costs ${approxUsd(c.continueUsd - c.compactUsd)} less`)}</Text>
+        <Text>{L(` · 다음 요청 ${approxUsd(coldNextUsd(est))}`, ` · next request ${approxUsd(coldNextUsd(est))}`)}</Text>
+        {est.readyUsd !== null ? (
+          <Text>{L(` · 엔진이 요약을 미리 써 둠 · 안 붙으면 ${approxUsd(est.rewriteUsd)}`, ` · the engine already wrote a summary · ${approxUsd(est.rewriteUsd)} if it isn't used`)}</Text>
+        ) : est.isReady ? (
+          <Text>{L(' · 엔진이 요약을 미리 써 둠(붙으면 줄어듦)', ' · the engine already wrote a summary (smaller if it is used)')}</Text>
+        ) : null}
+        {c === null ? null : coldWins(c) ? (
+          <Text>
+            {L(` · 지금 컴팩트하면 ${approxUsd(c.continueUsd - c.compactUsd)} 덜 듭니다`, ` · compacting now costs ${approxUsd(c.continueUsd - c.compactUsd)} less`)}
+            {coldFreshAside(c, ctx, inputs?.fresh) && c.freshUsd !== null
+              ? L(
+                  ` · 하던 일이 끝났고 작업 기록을 남겨 뒀다면 새 세션이나 /clear(${approxUsd(c.freshUsd)})를 권합니다`,
+                  ` · if your work is done and you left work notes, a new session or /clear (${approxUsd(c.freshUsd)}) is recommended`,
+                )
+              : ''}
+          </Text>
+        ) : c.isReady ? (
+          <Text>{L(` · 지금 컴팩트하면 그 요약을 버려 ${approxUsd(c.compactUsd)} 들어 그냥 이어 가는 편이 낫습니다`, ` · compacting now drops that summary and costs ${approxUsd(c.compactUsd)}, so keep going`)}</Text>
+        ) : coldPick(c, ctx, inputs?.fresh) === 'fresh' && c.freshUsd !== null ? (
+          <Text>
+            {L(
+              ` · 지금 컴팩트하면 ${approxUsd(c.compactUsd - c.continueUsd)} 더 듭니다 · 새 세션이나 /clear 가 가장 쌉니다(${approxUsd(c.freshUsd)} — 지금 대화는 잊고, 메모리 · 작업 기록에 적어 둔 것만 이어짐)`,
+              ` · compacting now costs ${approxUsd(c.compactUsd - c.continueUsd)} more · a new session or /clear is cheapest (${approxUsd(c.freshUsd)} — Claude forgets this conversation; only what is written in memory or work notes carries over)`,
+            )}
+          </Text>
         ) : (
           <Text>{L(` · 지금 컴팩트하면 ${approxUsd(c.compactUsd - c.continueUsd)} 더 들어 그냥 이어 가는 편이 낫습니다`, ` · compacting now costs ${approxUsd(c.compactUsd - c.continueUsd)} more, so keep going`)}</Text>
         )}

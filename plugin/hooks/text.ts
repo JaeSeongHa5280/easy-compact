@@ -2,7 +2,7 @@ import type { CostParts, EffortOutput, StepDetail, StepSwitch } from '../types'
 import { approxUsd, fmtTokens, fmtUsd, modelKey, modelName, otherModelOf, repriceTurns } from './cost'
 import { L, plural } from './i18n'
 import { onTerminal, withIcon } from './glyph'
-import { autoTurnName, autoTurnOf, isTidyPrompt } from './tidy'
+import { autoTurnName, autoTurnOf, isClearSavePrompt, isTidyPrompt } from './tidy'
 
 export const paneTitle = () => L('이지 컴팩트', 'Easy Compact')
 
@@ -30,10 +30,12 @@ export function promptHead(text: string): string {
     .trim()
     .replace(PLUGIN_SENT, '')
   if (isTidyPrompt(one)) return withIcon('🗜', L(...TIDY_TURN))
+  if (isClearSavePrompt(one)) return withIcon('🗜', L(...CLEAR_SAVE_TURN))
   const auto = autoTurnOf(one)
   if (auto !== null) return autoTurnName(auto)
   const bare = one.replace(/^🗜\s*/, '')
   if (bare === TIDY_TURN[0] || bare === TIDY_TURN[1]) return withIcon('🗜', L(...TIDY_TURN))
+  if (bare === CLEAR_SAVE_TURN[0] || bare === CLEAR_SAVE_TURN[1]) return withIcon('🗜', L(...CLEAR_SAVE_TURN))
   const bareC = one.replace(/^↪\s*/, '')
   if (bareC === CONTINUED[0] || bareC === CONTINUED[1]) return continuedName()
   const plain = one.replace(/^(?:⚙|💬)\s*/, '')
@@ -88,6 +90,7 @@ export function continuedName(): string {
 }
 
 const TIDY_TURN = ['이지 컴팩트 — 저장 턴', 'Easy Compact — save turn'] as const
+const CLEAR_SAVE_TURN = ['저장하고 지우기 — 저장 턴', 'Save & clear — save turn'] as const
 
 const MOD_LABELS: readonly (readonly [string, string])[] = [
   ['답변 작성', 'Writing the answer'],

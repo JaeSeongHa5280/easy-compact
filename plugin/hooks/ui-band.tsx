@@ -1,5 +1,5 @@
 import type { BandShow, CompactInputs, CostParts, PartKey, PartShow, SlimKey, SlimShow, StepDetail, TurnSummary, Usage } from '../types'
-import { approxUsd, cacheWarnFor, estimateFor, fmtUntil, fmtUsd, LEVEL_HEX, LEVEL_TEXT, levelOf, limitHex, REWRITE_NOTE_USD, sessionColorOf, thresholds, priceWarnings } from './cost'
+import { approxUsd, cacheWarnFor, coldNextUsd, estimateFor, fmtUntil, fmtUsd, LEVEL_HEX, LEVEL_TEXT, levelOf, limitHex, REWRITE_NOTE_USD, sessionColorOf, thresholds, priceWarnings } from './cost'
 import { L, plural } from './i18n'
 import { bandShowOf, DEFAULT_SETTINGS, REVEAL_SQUARE, SESSION_COLORS_DEFAULT } from './settings'
 import { agentPart, agentSum, callsOf, ctxNumText, limitName, rangeNumText, widthOf } from './text'
@@ -738,7 +738,7 @@ export function slimSummaryCells(ui: Ui, u: Usage, nowMs: number, view: SlimShow
     ),
   })
   const head: LineCell[] = [cell('s-ctx', L('컨텍스트 ', 'Context '), `${u.contextEstimated ? '~' : ''}${ctxNumText(u.contextTokens, u.window, ctxUnit)}`, color, 'ctx')]
-  if (est.kind === 'cold') head.push(cell('s-next', L('다음 요청 ', 'Next request '), `${approxUsd(est.rewriteUsd)}`, 'error', 'cache'))
+  if (est.kind === 'cold') head.push(cell('s-next', L('다음 요청 ', 'Next request '), `${approxUsd(coldNextUsd(est))}`, est.readyUsd !== null ? color : 'error', 'cache'))
   else if (est.kind !== 'unpriced') head.push(cell('s-next', L('다음 요청 ', 'Next request '), `${approxUsd(est.perCallUsd + (u.perCallExtraUsd ?? 0))}`, color, 'ctx'))
   const all = Object.fromEntries(Object.entries(view).map(([k, v]) => [k, v === 'off' ? 'off' : 'on'])) as SlimShow
   return [...head, ...slimParts(ui, u, nowMs, { ...all, req: 'off', cache: 'on' }, colors, spend)]

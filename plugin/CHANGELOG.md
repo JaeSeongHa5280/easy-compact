@@ -4,6 +4,16 @@ All notable changes to easy-compact. Versions follow [Semantic Versioning](https
 
 **Update:** send Claude `Update this plugin: easy-compact (claude plugin marketplace update easy-compact, then claude plugin update easy-compact@easy-compact)`, or run those two lines in a shell, then restart Claude — see [Update](README.md#update).
 
+## [1.6.0] — 2026-12-01
+
+### Added
+- **Save & clear** — the *Clear the conversation?* card you get from **[Clear]** now has **[Save & clear]** (**3** in the terminal). Claude first saves the decisions, progress and next steps that aren't in files yet to memory and work notes; when its reply ends with a last line of *[Clear go]*, the conversation is cleared (/clear). If Claude decides clearing now would lose something, it replies with *[Clear hold]* and nothing is cleared. Nothing is cleared either if the last line is missing or the reply stops partway. The save reply is cleared too, so look for what was kept in memory and work notes. The card shows what the save costs and what the next request costs after clearing. The button isn't there when the cache has expired or compacting now would be a loss — the save reply would rewrite the whole conversation.
+
+### Changed
+- **When the cache has expired, one suggestion that fits** — the bar chip, the confirm card and the pane check in order: if the engine already wrote a summary, just keep talking; if compacting now costs less than resending everything, a plain compact; otherwise a new session or /clear, with what the next request costs. When a plain compact is suggested and a fresh conversation would cost less, a note adds that if your work is done and you left work notes, a new session or /clear is the way to go.
+- **The engine's ready-made summary** — when Claude Code wrote a summary while the session sat idle, an expired cache no longer suggests a plain compact. Just keep talking and the engine attaches that summary and continues smaller; a plain compact would throw it away. Both values show: with the summary attached, and without it (rewriting everything).
+- **Next-request cost on the Clear row** — the confirm card's Clear row shows what the first request after clearing costs (*next request ~$*). The *no cost* shown when the cache had expired is gone — a fresh conversation still sends the system prompt, tools and instruction files on its first request. With an expired cache the Clear row reads *Claude forgets this conversation; only what is written in memory or work notes carries over.*
+
 ## [1.5.5] — 2026-11-29
 
 ### Changed

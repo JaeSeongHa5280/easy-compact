@@ -136,6 +136,7 @@ export type CompactInputs = {
   mix: CompactMix
   save?: SaveTurn
   ttl?: number
+  fresh?: number
 }
 
 export type SaveTurn = { steps: number; output: number; write: number }
@@ -175,6 +176,7 @@ export type Usage = {
   sharedTokens?: number
   cacheTtlMin?: number
   cacheTtlMeasured?: boolean
+  idleSummary?: { atMs: number; after: number } | null
 }
 
 export type StepDetail = {

@@ -71,8 +71,14 @@ export function penaltyAt(at: number, model: string, inputs: CompactInputs, grow
 
 export function keepOptimal(prev: Optimal | null, next: Optimal): Optimal {
   if (!prev || prev.at === null) return next
-  const key = (o: Optimal) => JSON.stringify([o.model ? modelKey(o.model) : '', o.inputs, o.growthSrc])
-  return key(prev) === key(next) ? prev : next
+  const key = (o: Optimal) => JSON.stringify([o.model ? modelKey(o.model) : '', o.inputs ? { ...o.inputs, fresh: undefined } : null, o.growthSrc])
+  if (key(prev) !== key(next)) return next
+  return prev.inputs && prev.inputs.fresh !== next.inputs?.fresh ? { ...prev, inputs: withFresh(prev.inputs, next.inputs?.fresh) } : prev
+}
+
+function withFresh(inputs: CompactInputs, fresh: number | undefined): CompactInputs {
+  const { fresh: _old, ...rest } = inputs
+  return fresh === undefined ? rest : { ...rest, fresh }
 }
 
 export function rangeThresholdsFor(start: number, end: number, model: string, cacheWarnMin: number): Thresholds {

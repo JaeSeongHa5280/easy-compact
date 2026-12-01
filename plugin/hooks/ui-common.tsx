@@ -13,7 +13,7 @@ import { iconOf, onDesktop, onTerminal, withIcon } from './glyph'
 import { barCells } from './cells'
 import { advisorText, cellsOf, fitCells, compactStepText, labelNow, toolParts, widthOf } from './text'
 import type { ToolKind } from './text'
-import { isAutoSaveKind } from './tidy'
+import { isAutoSaveKind, isClearSaveKind } from './tidy'
 
 export const ACCENT = 'suggestion'
 
@@ -435,7 +435,7 @@ const PHASE_HEX = { tidying: '#4c9be8', compacting: '#4c9be8' } as const
 export function phaseLook(phase: unknown, kind: unknown, hasIcon = true): { hex: string; color: string; text: string } | null {
   const icon = (text: string) => (hasIcon ? withIcon('🗜', text) : text)
   if (phase === 'tidying')
-    return { hex: PHASE_HEX.tidying, color: ACCENT, text: icon(isAutoSaveKind(kind) ? L('이지 오토 · 저장 중 → 끝나면 컴팩트', 'Easy Auto · saving → then compact') : L('저장 중 → 끝나면 컴팩트', 'Saving → then compact')) }
+    return { hex: PHASE_HEX.tidying, color: ACCENT, text: icon(isAutoSaveKind(kind) ? L('이지 오토 · 저장 중 → 끝나면 컴팩트', 'Easy Auto · saving → then compact') : isClearSaveKind(kind) ? L('저장 중 → 끝나면 지우기', 'Saving → then clear') : L('저장 중 → 끝나면 컴팩트', 'Saving → then compact')) }
   if (phase !== 'compacting') return null
   const name = typeof kind === 'string' && kind ? kind : L('컴팩트', 'Compact')
   return { hex: PHASE_HEX.compacting, color: ACCENT, text: icon(L(`${name} 중…`, `${name} in progress…`)) }

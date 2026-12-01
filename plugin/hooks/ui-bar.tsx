@@ -6,7 +6,7 @@ import { L } from './i18n'
 import { isSlim, revealLabel, slimViewOf, viewOf } from './settings'
 import { cellsOf, ctxNumText, paneTitle, rangeNumText, textCh, widthOf } from './text'
 import { directKeep, isAutoSaveKind, kindAuto } from './tidy'
-import { cardCalc, clearDescEl, clearLeadEl, coldLineEl, costLineEl, easyParts, keepEl, plainParts, tidyPickerEl } from './ui-ask'
+import { cardCalc, clearDescEl, clearLeadEl, clearSaveEl, coldLineEl, costLineEl, easyParts, freshAsideText, freshOf, freshTipText, keepEl, plainParts, tidyPickerEl } from './ui-ask'
 import { afterCells, bandGrid, costGroups, drawLimitsLine, limitsLineW, fitEstimateLine, fitLastTurnLine, fitLine, lastTurnCells, minShowOf, setCtxUnit, SLIM_BUTTON_PARTS, slimButtonText, slimParts, slimSummaryCells, bandShowNow } from './ui-band'
 import type { SpendShown } from './ui-band'
 import { ACCENT, barTipBody, barTipScope, CH_PX, decoIcon, emptyLine, gaugeEl, gaugeShapeNow, HOVER_LIT_BG, nameColW, phaseLook, pulseDot, stageText } from './ui-common'
@@ -50,6 +50,7 @@ export type BarActions = {
   closeConfirm: () => Promise<unknown>
   cancelTidy: () => Promise<unknown>
   tidyThenCompact: () => Promise<unknown>
+  tidyThenClear: () => Promise<unknown>
   compactNow: (keep: string) => Promise<unknown>
   askClear: () => Promise<unknown>
   backFromClear: () => Promise<unknown>
@@ -156,7 +157,8 @@ export function drawBar(ui: Ui, e: BarEvent, d: BarData, act: BarActions) {
   const lineEst = u && !e.props.isWorking ? estimateFor(u, nowMs) : null
   const showLastLine = !(mode !== 'full' || !show.lastTurn || lineEst?.kind === 'cold' || u?.isAfterCompact)
   const calc = cardCalc(u, inputs, sums, nowMs)
-  const { est, isSwitched, cold, isColdWin, callsPerQ, isLittle, isLoss } = calc
+  const { est, isSwitched, cold, isColdWin, pick, callsPerQ, isLittle, isLoss } = calc
+  const isFreshPick = pick === 'fresh'
 
   const level = u ? levelOf(u.contextTokens) : 'ok'
   const look = phaseLook(phase, kind, false)
@@ -200,9 +202,21 @@ export function drawBar(ui: Ui, e: BarEvent, d: BarData, act: BarActions) {
     : null
   const isNotNow = shownLevel === 'ok' && !isColdWin
   const thr = thresholds()
+  const freshTip = freshTipText(calc)
+  const freshAside = freshAsideText(calc)
   const coldTip =
     est?.kind === 'cold' && !isColdWin
-      ? cold
+      ? est.isReady
+        ? L(
+            `캐시가 만료됐지만 엔진이 요약을 미리 써 뒀습니다. 그냥 말을 걸면 ${est.readyUsd !== null ? `${approxUsd(est.readyUsd)} 로 ` : ''}줄어 이어 갑니다(안 붙으면 ${approxUsd(est.rewriteUsd)})${cold ? `. 기본 컴팩트는 그 요약을 버려 ${approxUsd(cold.compactUsd)} 듭니다` : ''}`,
+            `The cache has expired, but the engine has already written a summary. Just continue and it shrinks${est.readyUsd !== null ? ` for ${approxUsd(est.readyUsd)}` : ''} (${approxUsd(est.rewriteUsd)} if it isn't used)${cold ? `. A plain compact drops that summary and costs ${approxUsd(cold.compactUsd)}` : ''}`,
+          )
+        : cold && freshTip
+        ? L(
+            `${isSwitched ? '모델이 바뀌었습니다' : '캐시가 만료됐습니다'}. ${freshTip}. 그냥 이어 가면 ${approxUsd(cold.continueUsd)}, 기본 컴팩트는 ${approxUsd(cold.compactUsd)} 듭니다`,
+            `${isSwitched ? 'Model switched' : 'The cache has expired'}. ${freshTip}. Continuing as is costs ${approxUsd(cold.continueUsd)}, a plain compact ${approxUsd(cold.compactUsd)}`,
+          )
+        : cold
         ? L(
             `${isSwitched ? '모델이 바뀌었습니다' : '캐시가 만료됐습니다'}. 다음 요청은 ${approxUsd(cold.continueUsd)} 이고, 기본 컴팩트는 ${approxUsd(cold.compactUsd - cold.continueUsd)} 더 들어 그냥 이어 가는 편이 쌉니다`,
             `${isSwitched ? 'Model switched' : 'The cache has expired'}. The next request is ${approxUsd(cold.continueUsd)}, and a plain compact costs ${approxUsd(cold.compactUsd - cold.continueUsd)} more, so continuing as is is cheaper`,
@@ -269,8 +283,8 @@ export function drawBar(ui: Ui, e: BarEvent, d: BarData, act: BarActions) {
   const coldWinTip =
     isColdWin && cold
       ? L(
-          `${isSwitched ? '모델이 바뀌었습니다' : '캐시가 만료됐습니다'}. 다음 요청은 ${approxUsd(cold.continueUsd)} 이고, 기본 컴팩트하면 ${approxUsd(cold.continueUsd - cold.compactUsd)} 덜 듭니다`,
-          `${isSwitched ? 'Model switched' : 'The cache has expired'}. The next request is ${approxUsd(cold.continueUsd)}, and a plain compact costs ${approxUsd(cold.continueUsd - cold.compactUsd)} less`,
+          `${isSwitched ? '모델이 바뀌었습니다' : '캐시가 만료됐습니다'}. 다음 요청은 ${approxUsd(cold.continueUsd)} 이고, 기본 컴팩트하면 ${approxUsd(cold.continueUsd - cold.compactUsd)} 덜 듭니다${freshAside ? `. ${freshAside}` : ''}`,
+          `${isSwitched ? 'Model switched' : 'The cache has expired'}. The next request is ${approxUsd(cold.continueUsd)}, and a plain compact costs ${approxUsd(cold.continueUsd - cold.compactUsd)} less${freshAside ? `. ${freshAside}` : ''}`,
         )
       : null
   const W = e.props.bodyColumns
@@ -510,9 +524,16 @@ export function drawBar(ui: Ui, e: BarEvent, d: BarData, act: BarActions) {
   const actions = (isColdFirst: boolean, gapTop: number) => (
     <Box key="actions" {...actLook} alignItems="center" columnGap={2} marginTop={gapTop}>
       {isLoss ? (
-        <Button key="compact-no" label={pad(numbered('1', L('✓ 확인 · 이어 가기', '✓ OK · keep working')))} variant="primary" {...keyOf('1')} onPress={() => act.closeConfirm()}>
-          {wide(numbered('1', L('✓ 확인 · 이어 가기', '✓ OK · keep working')))}
-        </Button>
+        [
+          <Button key="compact-no" label={pad(numbered('1', L('✓ 확인 · 이어 가기', '✓ OK · keep working')))} variant={isColdFirst && isFreshPick ? 'secondary' : 'primary'} {...keyOf('1')} onPress={() => act.closeConfirm()}>
+            {wide(numbered('1', L('✓ 확인 · 이어 가기', '✓ OK · keep working')))}
+          </Button>,
+          isColdFirst ? (
+            <Button key="compact-clear" label={pad(numbered('2', L('클리어', 'Clear')))} variant={isFreshPick ? 'primary' : 'secondary'} {...keyOf('2')} onPress={() => act.askClear()}>
+              {wide(numbered('2', L('클리어', 'Clear')))}
+            </Button>
+          ) : null,
+        ]
       ) : (
         [
           isColdFirst ? (
@@ -546,7 +567,9 @@ export function drawBar(ui: Ui, e: BarEvent, d: BarData, act: BarActions) {
       )}
     </Box>
   )
-  const keepRow = (isCold: boolean) => keepEl(ui, isCold)
+  const keepRow = (isCold: boolean) =>
+    keepEl(ui, isCold, u?.idleSummary?.after ? Math.min(u.idleSummary.after, u.contextTokens) : null, cold?.isReady === true, isFreshPick && cold ? cold.continueUsd : null)
+  const fresh = freshOf(calc, u, inputs)
   const costLine = costLineEl(ui, calc, u)
   const tidyPicker = () => tidyPickerEl(ui, tidyIn, act)
   const saveRow = () => (
@@ -578,7 +601,7 @@ export function drawBar(ui: Ui, e: BarEvent, d: BarData, act: BarActions) {
     </Box>
   )
   const clearRow = (isCold: boolean) =>
-    explain('e-clear', numbered('2', L('클리어', 'Clear')), clearDescEl(ui, isCold))
+    explain('e-clear', numbered('2', L('클리어', 'Clear')), clearDescEl(ui, isCold, fresh.usd, fresh.isBest, isCold && fresh.isAside))
   const clearYes = (
     <Button key="clear-yes" label={pad(numbered('1', L('지우기', 'Clear')))} variant="secondary" {...keyOf('1')} onPress={() => act.clearNow()}>
       {wide(numbered('1', L('지우기', 'Clear')))}
@@ -587,6 +610,13 @@ export function drawBar(ui: Ui, e: BarEvent, d: BarData, act: BarActions) {
   const clearBack = (
     <Button key="clear-back" label={pad(numbered('2', L('← 돌아가기', '← Back')))} variant="primary" {...keyOf('2')} onPress={() => act.backFromClear()}>
       {wide(numbered('2', L('← 돌아가기', '← Back')))}
+    </Button>
+  )
+  const canSaveClear = est?.kind !== 'cold' && !isLoss
+  const saveClearName = numbered('3', L('저장하고 지우기', 'Save & clear'))
+  const clearSave = (
+    <Button key="clear-save" label={pad(saveClearName)} variant="secondary" {...keyOf('3')} onPress={() => act.tidyThenClear()}>
+      {wide(saveClearName)}
     </Button>
   )
   const lostQ = clearAsk?.questions ? clearAsk.questions : null
@@ -598,11 +628,11 @@ export function drawBar(ui: Ui, e: BarEvent, d: BarData, act: BarActions) {
           'compact',
           L('대화를 지울까요?', 'Clear the conversation?'),
           clearLeadEl(ui, u, lostQ),
-          [],
+          canSaveClear ? [clearSaveEl(ui, saveClearName, calc.pay?.saveUsd ?? null, fresh.usd)] : [],
           false,
           gapTop => (
             <Box key="actions" {...actLook} alignItems="center" columnGap={2} marginTop={gapTop}>
-              {isTermCard ? [clearYes, clearBack] : [clearBack, clearYes]}
+              {isTermCard ? [clearYes, clearBack, ...(canSaveClear ? [clearSave] : [])] : [...(canSaveClear ? [clearSave] : []), clearBack, clearYes]}
             </Box>
           ),
         )
@@ -614,14 +644,18 @@ export function drawBar(ui: Ui, e: BarEvent, d: BarData, act: BarActions) {
           'confirm-cold',
           isSwitched ? 'switch' : 'cold',
           isSwitched
-            ? isLoss
+            ? isFreshPick
+              ? L('모델을 바꿔 새 모델엔 캐시가 없습니다. 지금은 새 세션이나 /clear 가 가장 쌉니다', 'You switched models and the new one has no cache. A new session or /clear is cheapest now')
+              : isLoss
               ? L('모델을 바꿔 새 모델엔 캐시가 없지만, 지금은 컴팩트하지 않는 편이 낫습니다', 'You switched models and the new one has no cache, but it’s better not to compact now')
               : L('모델을 바꿔 새 모델엔 캐시가 없습니다. 기본 컴팩트할까요?', 'You switched models and the new one has no cache. Do a plain compact?')
-            : isLoss
+            : isFreshPick
+              ? L('캐시가 만료됐습니다. 지금은 새 세션이나 /clear 가 가장 쌉니다', 'The cache has expired. A new session or /clear is cheapest now')
+              : isLoss
               ? L('캐시가 만료됐지만 지금은 컴팩트하지 않는 편이 낫습니다', 'The cache has expired, but it’s better not to compact now')
               : L('캐시가 만료됐습니다. 기본 컴팩트할까요?', 'The cache has expired. Do a plain compact?'),
           coldLineEl(ui, calc, u),
-          isLoss ? [keepRow(true)] : [directRow, clearRow(true)],
+          isLoss ? [keepRow(true), clearRow(true)] : [directRow, clearRow(true)],
           true,
         )
       : null

@@ -17,6 +17,7 @@ import type { GaugeShape } from './gauge'
 import { statusLineUse } from './status-line'
 import { diagOwnText, diagSummary, ISSUE_URL, nativePath } from './diag'
 import type { DiagView } from './diag'
+import { isClearSaveKind } from './tidy'
 
 function gaugeShapeName(g: GaugeShape): string {
   return g === 'bar'
@@ -1309,8 +1310,8 @@ export function drawSettingsView(
           ) : null}
           <Text color={look.color} wrap="wrap">
             {L(
-              `${phase === 'tidying' ? '지금 저장 중입니다. 끝나면 컴팩트합니다.' : `지금 ${typeof kind === 'string' && kind ? kind : '컴팩트'} 중입니다.`} 컴팩트 문구를 바꾸면 다음 [이지 컴팩트]부터 쓰입니다.`,
-              `${phase === 'tidying' ? 'Saving now. It compacts when done.' : `${typeof kind === 'string' && kind ? kind : 'Compact'} in progress.`} A changed compact text is used from the next [Easy Compact].`,
+              `${phase === 'tidying' ? (isClearSaveKind(kind) ? '지금 저장 중입니다. 끝나면 대화를 지웁니다.' : '지금 저장 중입니다. 끝나면 컴팩트합니다.') : `지금 ${typeof kind === 'string' && kind ? kind : '컴팩트'} 중입니다.`} 컴팩트 문구를 바꾸면 다음 [이지 컴팩트]부터 쓰입니다.`,
+              `${phase === 'tidying' ? (isClearSaveKind(kind) ? 'Saving now. It clears the conversation when done.' : 'Saving now. It compacts when done.') : `${typeof kind === 'string' && kind ? kind : 'Compact'} in progress.`} A changed compact text is used from the next [Easy Compact].`,
             )}
           </Text>
         </Box>

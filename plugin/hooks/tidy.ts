@@ -91,6 +91,65 @@ export function tidyVerdict(reason: string, answer: string): 'go' | 'hold' | 'st
   return TAGS.go.some(mark => answer.includes(mark)) ? 'go' : 'unmarked'
 }
 
+const CLEAR_TAGS = { prep: ['[클리어 준비]', '[Clear prep]'], go: ['[클리어 진행]', '[Clear go]'], hold: ['[클리어 보류]', '[Clear hold]'] } as const
+
+export function kindClearSave(): string {
+  return L('저장 끝 → 지우기', 'Saved → clearing')
+}
+
+export function isClearSaveKind(kind: unknown): boolean {
+  return kind === '저장 끝 → 지우기' || kind === 'Saved → clearing'
+}
+
+export function isClearSavePrompt(text: string): boolean {
+  return CLEAR_TAGS.prep.some(tag => text.trimStart().startsWith(tag))
+}
+
+export function markClearGo(): string {
+  return pick(CLEAR_TAGS.go)
+}
+
+export function clearSavePrompt(): string {
+  const hold = pick(CLEAR_TAGS.hold)
+  return [
+    L(
+      `${pick(CLEAR_TAGS.prep)} 사용자가 "저장하고 지우기" 를 눌렀습니다. 이 답이 끝나면 대화를 지웁니다(/clear). 요약도 남지 않고 이 답도 함께 지워져, 다음 대화는 파일에 적힌 것만 읽습니다.`,
+      `${pick(CLEAR_TAGS.prep)} The user pressed "Save & clear". When this answer ends, the conversation is cleared (/clear). No summary is kept and this answer goes too — the next conversation reads only what is in files.`,
+    ),
+    L('0) 먼저 지우면 잃는 정보가 있는지만 보세요. 보류할 때:', '0) First check only whether clearing would lose information you need. Hold when:'),
+    L(
+      '   - 다음 단계에 지금 맥락의 세부(오류 원문 · 비교 중인 값 · 고치다 만 파일 상태)가 꼭 필요한데 파일로 남기기 어렵다',
+      '   - the next step needs details of the current context (raw errors, values being compared, half-edited file state) that are hard to save to files',
+    ),
+    L(
+      '   - 하던 일이 한창이라 대화 요약이 있어야 이어 가기 쉽다 — 그러면 이지 컴팩트를 권하세요',
+      '   - the work is in full swing and needs a summary of this conversation to continue well — then suggest Easy Compact',
+    ),
+    L(
+      `   보류면: 저장하지 말고 이유를 사용자에게 짧게 알리고, 답 맨 끝 줄에 ${hold} 만 쓰세요.`,
+      `   If holding: do not save; briefly tell the user why, and write only ${hold} on the last line.`,
+    ),
+    L('보류가 아니면 아래대로 하세요:', 'Otherwise, do the following:'),
+    L(
+      '1) 이 세션에서 정해진 것과 그 이유, 진행 상황, 아직 열린 질문, 사용자가 밝힌 선호 · 수정 요청 중 파일(작업 기록 · 메모리 · 레지스트리 등)에 없는 것을 지금 남기세요.',
+      '1) Save to files (work notes, memory, registries, etc.) anything from this session that is not in them yet: decisions and their reasons, progress, open questions, and preferences or corrections the user gave.',
+    ),
+    L(
+      '2) 이어서 할 일이 있으면 다음 단계와 주의할 점(함정 · 아직 확인 못 한 것)을 작업 기록에 적으세요 — 답에만 쓰면 지워집니다.',
+      '2) If the work continues, write the next steps and cautions (pitfalls, things not checked yet) in the work notes — anything only in this answer is cleared.',
+    ),
+    L('3) 무엇을 어디에 남겼는지 2~3줄로 답하세요.', '3) Reply in 2–3 lines with what you saved and where.'),
+    L(`다 했으면 답 맨 끝 줄에 ${markClearGo()} 만 쓰세요. 새 작업은 시작하지 마세요.`, `When done, write only ${markClearGo()} on the last line. Do not start new work.`),
+  ].join('\n')
+}
+
+export function clearVerdict(reason: string, answer: string): 'go' | 'hold' | 'stopped' | 'unmarked' {
+  if (reason !== 'answer') return 'stopped'
+  if (CLEAR_TAGS.hold.some(mark => answer.includes(mark))) return 'hold'
+  const last = answer.split(/\r?\n/).map(line => line.replace(/[*_`\s]/g, '')).filter(line => line !== '').at(-1) ?? ''
+  return CLEAR_TAGS.go.some(mark => last === mark.replace(/\s/g, '')) ? 'go' : 'unmarked'
+}
+
 const AUTO_TAGS = { save: ['[이지 오토 · 요약]', '[Easy Auto · summary]'], cont: ['[이지 오토 · 이어가기]', '[Easy Auto · continue]'] } as const
 
 export function autoTurnOf(text: string): 'save' | 'continue' | null {

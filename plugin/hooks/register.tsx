@@ -33,6 +33,8 @@ import {
   costOf,
   endsWithTail,
   coldFor,
+  coldNextUsd,
+  coldWins,
   estimateFor,
   isWarmMix,
   fmtTokens,
@@ -89,7 +91,7 @@ import type { CostScan, FixedStored, Flow, FlowRecord } from './flow'
 import type { Tokens } from './cost'
 import { APP_MIN_USD, agentPart, agentSum, attachHead, continuedName, ctxNumText, effortSplit, PLUGIN_SENT, promptHead, stepLabel, paneTitle } from './text'
 import type { AttachCounts } from './text'
-import { kindDirect, kindTidy, compactKindOf, markGo, tidyPrompt, compactKeep, directKeep, tidyVerdict, autoTurnOf, autoSavePrompt, autoContinuePrompt, autoCompactKeep, kindAuto, kindAutoSave, isAutoSaveKind } from './tidy'
+import { kindDirect, kindTidy, compactKindOf, markGo, tidyPrompt, compactKeep, directKeep, tidyVerdict, autoTurnOf, autoSavePrompt, autoContinuePrompt, autoCompactKeep, kindAuto, kindAutoSave, isAutoSaveKind, kindClearSave, isClearSaveKind, isClearSavePrompt, clearSavePrompt, clearVerdict, markClearGo } from './tidy'
 import { autoChipText, autoDraftNote, autoFromStore, autoKey, autoLossOf, autoNoteText, autoRangeText, autoStep, autoToggleNote, freshAuto, isAutoActive } from './auto'
 import type { AutoAction, AutoEvent, AutoFacts, AutoMachine } from './auto'
 import { drawAutoNote } from './ui-auto'
@@ -1180,6 +1182,7 @@ async function refreshUsageInner($: EngineInterface, opts: { categories: boolean
       perCallExtraUsd: extraPerCall(flow, model),
       cacheTtlMin,
       cacheTtlMeasured: measuredTtl !== null,
+      idleSummary,
     }
     await update($, usage, () => nowUsage)
     await applyThresholds($)
@@ -1466,6 +1469,7 @@ async function measureOptimal($: EngineInterface, model: string): Promise<Optima
           mix: pcMix ?? WARM_COMPACT,
           save: pcSave ?? SAVE_GUESS,
           ttl: ttlOf(await read($, usage)),
+          ...(base !== null && base > 0 ? { fresh: base } : {}),
         }
   const best = inputs && model ? optimalAt(model, inputs, growth) : null
   return {
@@ -1625,6 +1629,7 @@ let measureAfterCompact = false
 let missedCompact: { trigger: string; result: CompactResultLike } | null = null
 let hookCompact: { isRecorded: boolean } | null = null
 let mainTurn: string | null = null
+let idleSummary: { atMs: number; after: number } | null = null
 let engineHadTokens = false
 let suspectCompact: { before: number; atMs: number; since: number; checks: number } | null = null
 const BOUNDARY_CHECKS = 3
@@ -2098,6 +2103,7 @@ async function addCompactStep($: EngineInterface, parts: CostParts | null, befor
 async function recordCompaction($: EngineInterface, trigger: string, result: CompactResultLike, via: string, mark?: { isRecorded: boolean }, atMs?: number): Promise<void> {
   measureAfterCompact = true
   suspectCompact = null
+  idleSummary = null
   const mix = result.usage ? compactMixOf(result.usage) : null
   if (mix && isWarmMix(mix)) await $.store.set(MIX_KEY, mix)
   if (result.usage && result.usage.output_tokens > 0) await $.store.set(OUTPUT_KEY, result.usage.output_tokens)
@@ -2432,6 +2438,7 @@ async function confirmOwnCompact($: EngineInterface, startMs: number, countBefor
 async function clearNow($: EngineInterface): Promise<void> {
   await update($, isConfirmingCompact, () => false)
   await update($, isAskingClear, () => false)
+  idleSummary = null
   try {
     await $.command.run({ command: 'clear' })
   } catch (err) {
@@ -2449,6 +2456,47 @@ async function tidyThenCompact($: EngineInterface): Promise<void> {
     await update($, compactPhase, () => 'idle')
     $.ui.toast(L(`저장 요청 실패: ${String(err)}`, `Save request failed: ${String(err)}`))
   }
+}
+
+async function tidyThenClear($: EngineInterface): Promise<void> {
+  await update($, isConfirmingCompact, () => false)
+  await update($, isAskingClear, () => false)
+  clearSaveTurn = null
+  await update($, compactKind, () => kindClearSave())
+  await update($, compactPhase, () => 'tidying')
+  try {
+    await $.prompt.submit({ text: clearSavePrompt() })
+  } catch (err) {
+    await update($, compactPhase, () => 'idle')
+    $.ui.toast(L(`저장 요청 실패: ${String(err)}`, `Save request failed: ${String(err)}`))
+  }
+}
+
+let clearSaveTurn: string | null = null
+
+async function endClearSave($: EngineInterface, e: { turnId: string; reason: string; answer: string }): Promise<void> {
+  const isOurs = clearSaveTurn !== null && e.turnId === clearSaveTurn
+  clearSaveTurn = null
+  if (!isOurs) {
+    await update($, compactPhase, () => 'idle')
+    $.ui.toast(L('저장 턴을 알아보지 못해 대화를 지우지 않았습니다', 'Did not clear — the save turn was not recognized'))
+    return
+  }
+  const verdict = clearVerdict(e.reason, e.answer)
+  if (verdict === 'go') {
+    await update($, compactPhase, () => 'idle')
+    $.ui.toast(L('저장을 마쳐 대화를 지웁니다. 남긴 것은 메모리 · 작업 기록에 있습니다', 'Saved — clearing the conversation. What was kept is in memory and work notes'))
+    $.clock.after(300, () => void clearNow($))
+    return
+  }
+  await update($, compactPhase, () => (verdict === 'hold' ? 'held' : 'idle'))
+  $.ui.toast(
+    verdict === 'hold'
+      ? L('세션이 지금은 지우지 않는 게 맞다고 답했습니다. 이유는 답에 있습니다', 'The session answered that it should not clear now. The reason is in the answer')
+      : verdict === 'stopped'
+        ? L('저장이 끝나지 않아 대화를 지우지 않았습니다', 'Did not clear — the save did not finish')
+        : L(`답 끝 줄에 ${markClearGo()} 표시가 없어 대화를 지우지 않았습니다`, `Did not clear — the last line of the answer has no ${markClearGo()} mark`),
+  )
 }
 
 let otherAt = 0
@@ -2878,7 +2926,7 @@ async function urgencyNow($: EngineInterface): Promise<Urgency> {
   const inputs = (await read($, optimal))?.inputs ?? null
   const est = estimateFor(u, await $.clock.now())
   const cold = inputs && est.kind === 'cold' ? coldFor(u, inputs) : null
-  if (cold !== null && cold.compactUsd < cold.continueUsd) return 'cold'
+  if (coldWins(cold)) return 'cold'
   return est.kind === 'cold' ? 'ok' : levelOf(u.contextTokens)
 }
 
@@ -3125,6 +3173,7 @@ function barActs($: EngineInterface): BarActions {
     askClear: () => update($, isAskingClear, () => true),
     backFromClear: () => update($, isAskingClear, () => false),
     cancelTidy: async () => {
+      clearSaveTurn = null
       await autoEnd($)
       return update($, compactPhase, () => 'idle')
     },
@@ -3136,6 +3185,10 @@ function barActs($: EngineInterface): BarActions {
       await update($, summaryCard, () => false)
       await flushTidyDrafts($)
       return tidyThenCompact($)
+    },
+    tidyThenClear: async () => {
+      await update($, summaryCard, () => false)
+      return tidyThenClear($)
     },
     compactNow: async keep => {
       await update($, summaryCard, () => false)
@@ -3290,7 +3343,9 @@ export const register: Register = on => {
       void refreshSpend($).catch(() => {})
       await autoEvent($, { type: 'turnEnd', turnId: e.turnId, reason: e.reason, isGo: tidyVerdict(e.reason, e.answer) === 'go' }, turnNow).catch(err => log($, `auto turn end failed — ${String(err)}`))
     }
-    if (isMain && (await read($, compactPhase)) === 'tidying' && !isAutoSaveKind(await read($, compactKind))) {
+    const tidyKind = isMain && (await read($, compactPhase)) === 'tidying' ? await read($, compactKind) : null
+    if (tidyKind !== null && isClearSaveKind(tidyKind)) await endClearSave($, e)
+    else if (tidyKind !== null && !isAutoSaveKind(tidyKind)) {
       const verdict = tidyVerdict(e.reason, e.answer)
       if (verdict === 'go') {
         if (turnNow) await recordSaveTurn($, turnNow)
@@ -3329,6 +3384,7 @@ export const register: Register = on => {
     const submitAt = await $.clock.now()
     if (e.agentId === undefined) await autoEvent($, { type: 'turnStart', turnId: e.turnId, kind: autoTurnOf(e.text.replace(PLUGIN_SENT, '')) }).catch(() => {})
     if (e.agentId === undefined) lastStepAnswer = ''
+    if (e.agentId === undefined && isClearSavePrompt(e.text.replace(PLUGIN_SENT, '')) && (await read($, compactPhase)) === 'tidying' && isClearSaveKind(await read($, compactKind))) clearSaveTurn = e.turnId
     if (e.agentId === undefined) mainTurn = e.turnId
     if (e.agentId === undefined) liveCells = { turnId: e.turnId, tools: [], tails: [] }
     const sent = e.agentId === undefined && pendingSubmit && submitAt - pendingSubmit.atMs < 60_000 ? pendingSubmit : null
@@ -3418,10 +3474,12 @@ export const register: Register = on => {
         }
         const perCallExtraUsd = extraPerCall(await readFlow($), result.usage.model)
         const stepAt = await $.clock.now()
+        idleSummary = null
         await update($, usage, prev =>
           prev
             ? {
                 ...prev,
+                idleSummary: null,
                 contextTokens: ctxNow,
                 percent: prev.window > 0 ? (ctxNow / prev.window) * 100 : prev.percent,
                 contextEstimated: false,
@@ -3510,6 +3568,7 @@ export const register: Register = on => {
     try {
       const isIdlePre = e.agentId === undefined && e.trigger === 'precompute' && !e.instructions && mainTurn === null
       const result = await next(isIdlePre ? { ...e, instructions: directKeep(await currentSettings($)) } : e)
+      if (isIdlePre && !result.skip) idleSummary = { atMs: await $.clock.now(), after: (await read($, optimal))?.inputs?.after ?? 0 }
       if (e.agentId === undefined && e.trigger === 'precompute' && !result.skip && result.usage) {
         const pre = costOf(result.usage, (await read($, usage))?.model ?? (await $.session.model()), undefined, null, engineNow)
         if (pre) {

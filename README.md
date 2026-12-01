@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.5.5-4c9be8" alt="Version 1.5.5">
+  <img src="https://img.shields.io/badge/version-1.6.0-4c9be8" alt="Version 1.6.0">
   <img src="https://img.shields.io/badge/Claude_Code-plugin-D97757" alt="Claude Code plugin">
   <img src="https://img.shields.io/badge/requires-Claude_Code_2.1.295%2B-4c9be8" alt="Requires Claude Code 2.1.295 or later">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license">
@@ -19,7 +19,7 @@
 <p align="center">
   <b>English</b> · <a href="README.ko.md">한국어</a>
   &nbsp;|&nbsp;
-  <a href="#requirements">Requirements</a> · <a href="#install">Install</a> · <a href="#update">Update</a> · <a href="#whats-new-in-155">What's new</a> · <a href="#features">Features</a> · <a href="#hide-fold-bring-it-back">Hide · bring back</a> · <a href="#bar-not-showing">Bar not showing?</a> · <a href="#something-wrong--report-it">Report a problem</a>
+  <a href="#requirements">Requirements</a> · <a href="#install">Install</a> · <a href="#update">Update</a> · <a href="#whats-new-in-160">What's new</a> · <a href="#features">Features</a> · <a href="#hide-fold-bring-it-back">Hide · bring back</a> · <a href="#bar-not-showing">Bar not showing?</a> · <a href="#something-wrong--report-it">Report a problem</a>
 </p>
 
 <p align="center">
@@ -112,6 +112,12 @@ claude plugin uninstall easy-compact@easy-compact
 No cloning into `~/.claude` and no `settings.json` edits are involved. Just want a break? [Turn the bar off](#hide-fold-bring-it-back) instead.
 
 </details>
+
+## What's new in 1.6.0
+
+- **Save & clear** — **[Save & clear]** on the *Clear the conversation?* card: Claude first saves what isn't in files yet to memory and work notes, and when its reply ends with *[Clear go]* the conversation is cleared (/clear). If it holds or the mark is missing, nothing is cleared.
+- **What an expired cache suggests** — if the engine already wrote a summary, just keep talking; if a compact wins, a plain compact; otherwise a new session or /clear, with what the next request costs.
+- **Next-request cost on the Clear row** — shows what the first request after clearing costs (*next request ~$*). The *no cost* shown with an expired cache is gone.
 
 ## What's new in 1.5.5
 
@@ -463,6 +469,7 @@ Also on the bar: this session's cost so far (yellow · orange · red at $10 · $
 | 🟠 Orange gauge *Time to compact* · white **Compact** | Inside your range |
 | 🔴 Red gauge (pulsing) *Overdue* · white **Compact** | Past your range — the deeper, the faster it pulses |
 | 🔴 *Cache expired* · **Plain compact advised** | The cache went cold, and compacting now is cheaper than re-sending everything |
+| Dim **Compact** · hint *…the engine already wrote a summary…* | The cache went cold, but Claude Code wrote a summary while the session sat idle — just keep talking and it attaches that summary and continues smaller (a plain compact would throw it away) |
 
 Hover the gauge for the context and your compact range (as size, % or both — **Context numbers**). The gauge only shows status; the pane opens from **▯ Compact pane** at the bar's top right (just **▯** when space is tight). **Compact** keeps the same name: it opens the confirm card, which shows what happens (Easy Compact · plain compact · keep working). Hover the button for the state and what to do. The gauge starts as steps — **Gauge shape** in the Settings **Bar** tab switches it to a horizontal bar, a ring (like the app's context ring), a vertical bar or vertical steps. Steps and Vertical steps sit in a battery frame: the stage sets how many steps are lit (Room left 1–2 · Time to compact 3 · Overdue 4) and they all take its color — orange at Time to compact, red and pulsing when Overdue. Colors, pulsing and the post-compact shrink mean the same in every shape; while compacting or saving it moves in progress blue (bars breathe · the ring spins an arc · steps light up from the far end).
 
@@ -472,7 +479,7 @@ Hover the gauge for the context and your compact range (as size, % or both — *
 
 <img src="docs/img/keep-working.png" width="860" alt="The cache has expired and compacting now would cost more: the card says Keep working, with only an OK button">
 
-**"Compact now?" shows what you save per question and what the compact costs.** Its toolbar [Normal | Long-session handoff | Wrap-up | Write my own] picks what to keep, and what the chosen text does is shown in two lines (*Save* · *Reply*) — with **Write my own**, type into the two boxes right there (**①** text sent before compacting · **②** text after /compact) and it saves with that. The buttons are **▶ Easy Compact** · **Clear** · **✕ Cancel**. **Clear** (/clear — start over with an empty conversation, no summary) doesn't clear right away: the same spot asks *Clear the conversation?* with how many questions and how much context Claude forgets, and **[← Back]** · **[Clear]**. Easy Auto has its own switch on the bar, right next to **[Compact]** — see [5. Easy Auto](#5-easy-auto--compacts-for-you). With a cold cache it's the *Cache expired* card — continuing vs a plain compact, with no save question: **▶ Plain compact** (Claude's /compact, showing the text it adds) · **Clear** · **✕ Cancel** (a save question would first re-send everything). **When compacting now would cost more** (a cold cache where continuing is cheaper, or little to save), the card has no compact buttons, just *Keep working* — easy-compact decides the money side with numbers and doesn't leave it to the session. In a terminal the card's buttons are numbered — **1** Easy (Plain) compact · **2** Clear · **3** Cancel — and typing the number in an empty prompt presses it (while it asks about Clear: **1** Clear · **2** Back). Pressing **Easy Compact**:
+**"Compact now?" shows what you save per question and what the compact costs.** Its toolbar [Normal | Long-session handoff | Wrap-up | Write my own] picks what to keep, and what the chosen text does is shown in two lines (*Save* · *Reply*) — with **Write my own**, type into the two boxes right there (**①** text sent before compacting · **②** text after /compact) and it saves with that. The buttons are **▶ Easy Compact** · **Clear** · **✕ Cancel**. **Clear** (/clear — start over with an empty conversation, no summary) doesn't clear right away: the same spot asks *Clear the conversation?* with how many questions and how much context Claude forgets, and **[← Back]** · **[Clear]**. While the cache is warm and compacting wouldn't be a loss, there's also **[Save & clear]** — Claude first saves what isn't in files yet to memory and work notes, and the conversation is cleared when its reply ends with *[Clear go]* (not if it holds or the mark is missing). Easy Auto has its own switch on the bar, right next to **[Compact]** — see [5. Easy Auto](#5-easy-auto--compacts-for-you). With a cold cache it's the *Cache expired* card — continuing vs a plain compact, with no save question: **▶ Plain compact** (Claude's /compact, showing the text it adds) · **Clear** · **✕ Cancel** (a save question would first re-send everything). **When compacting now would cost more** (a cold cache where a plain compact doesn't win, or little to save), the card has no compact buttons, just a way to keep going — with a cold cache it suggests just talking when the engine already wrote a summary, or a new session or /clear (with what the next request costs) when a fresh conversation costs least — easy-compact decides the money side with numbers and doesn't leave it to the session. In a terminal the card's buttons are numbered — **1** Easy (Plain) compact · **2** Clear · **3** Cancel — and typing the number in an empty prompt presses it (while it asks about Clear: **1** Clear · **2** Back · **3** Save & clear). Pressing **Easy Compact**:
 
 ```mermaid
 flowchart LR

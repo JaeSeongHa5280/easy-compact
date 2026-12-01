@@ -348,8 +348,12 @@ export function ttlName(ttl: number): string {
 
 export type Estimate =
   | { kind: 'warm'; perCallUsd: number; minsLeft: number | null; ttlMin: number; rewriteUsd: number; rates: Rates }
-  | { kind: 'cold'; rewriteUsd: number; rates: Rates; reason: 'expired' | 'model'; ttlMin: number }
+  | { kind: 'cold'; rewriteUsd: number; rates: Rates; reason: 'expired' | 'model'; ttlMin: number; isReady: boolean; readyUsd: number | null }
   | { kind: 'unpriced' }
+
+export function coldNextUsd(est: Extract<Estimate, { kind: 'cold' }>): number {
+  return est.readyUsd ?? est.rewriteUsd
+}
 
 export function rewriteAllUsd(ctx: number, r: Rates, shared = 0, ttl: number = CACHE_TTL_MIN): number {
   const s = Math.max(0, Math.min(shared, ctx))
@@ -365,22 +369,36 @@ export function estimate(
   shared = 0,
   ttl: number = CACHE_TTL_MIN,
   isAfterCompact = false,
+  ready: { after: number | null } | null = null,
 ): Estimate {
   const r = ratesFor(model, contextTokens)
   if (!r || contextTokens <= 0) return { kind: 'unpriced' }
   const rewriteUsd = rewriteAllUsd(contextTokens, r, shared, ttl)
-  if (isModelSwitched) return { kind: 'cold', rewriteUsd, rates: r, reason: 'model', ttlMin: ttl }
+  if (isModelSwitched) return { kind: 'cold', rewriteUsd, rates: r, reason: 'model', ttlMin: ttl, isReady: false, readyUsd: null }
   const minsLeft = lastActivityMs === null ? null : Math.floor(ttl - (nowMs - lastActivityMs) / 60000)
-  if (minsLeft !== null && minsLeft <= 0) return { kind: 'cold', rewriteUsd, rates: r, reason: 'expired', ttlMin: ttl }
+  if (minsLeft !== null && minsLeft <= 0) {
+    const readyUsd = ready?.after ? readyAttachUsd(contextTokens, ready.after, model, shared, ttl) : null
+    return { kind: 'cold', rewriteUsd, rates: r, reason: 'expired', ttlMin: ttl, isReady: ready !== null, readyUsd }
+  }
   return { kind: 'warm', perCallUsd: isAfterCompact ? rewriteUsd : (contextTokens * r.read) / 1e6, minsLeft, ttlMin: ttl, rewriteUsd, rates: r }
 }
 
 export function estimateFor(
-  u: Pick<Usage, 'contextTokens' | 'model' | 'lastActivityMs' | 'switchedFrom' | 'sharedTokens' | 'cacheTtlMin' | 'isAfterCompact'>,
+  u: Pick<Usage, 'contextTokens' | 'model' | 'lastActivityMs' | 'switchedFrom' | 'sharedTokens' | 'cacheTtlMin' | 'isAfterCompact' | 'idleSummary'>,
   nowMs: number,
   ctx = u.contextTokens,
 ): Estimate {
-  return estimate(ctx, u.model, u.lastActivityMs, nowMs, Boolean(u.switchedFrom), u.sharedTokens ?? 0, ttlOf(u), u.isAfterCompact === true)
+  return estimate(ctx, u.model, u.lastActivityMs, nowMs, Boolean(u.switchedFrom), u.sharedTokens ?? 0, ttlOf(u), u.isAfterCompact === true, readyOf(u))
+}
+
+export function readyOf(u: Pick<Usage, 'switchedFrom' | 'idleSummary'>): { after: number | null } | null {
+  return u.idleSummary && !u.switchedFrom ? { after: u.idleSummary.after > 0 ? u.idleSummary.after : null } : null
+}
+
+export function readyAttachUsd(ctx: number, after: number, model: string, shared = 0, ttl: number = CACHE_TTL_MIN): number | null {
+  const a = Math.min(after, ctx)
+  const r = ratesFor(model, a)
+  return r && a > 0 ? rewriteAllUsd(a, r, shared, ttl) : null
 }
 
 export const SAVE_GUESS: SaveTurn = { steps: 3, output: 2_000, write: 2_000 }
@@ -394,6 +412,7 @@ export function isLittleToSave(ctx: number, after: number, breakEvenCalls: numbe
 export type Payoff = {
   nowCallUsd: number
   afterCallUsd: number
+  saveUsd: number
   costUsd: number
   saveCallUsd: number
   saveQuestionUsd: number | null
@@ -420,24 +439,60 @@ export function coldCompact(
   model: string,
   shared = 0,
   ttl: number = CACHE_TTL_MIN,
-): { continueUsd: number; compactUsd: number } | null {
+  ready: { after: number | null } | null = null,
+): ColdCalc | null {
   const r = ratesFor(model, ctx)
   if (!r || ctx <= 0) return null
   const after = Math.min(inputs.after, ctx)
   const ra = ratesFor(model, after) ?? r
   const s = Math.max(0, Math.min(shared, ctx))
+  const rewrite = rewriteAllUsd(ctx, r, shared, ttl)
+  const readyUsd = ready?.after ? readyAttachUsd(ctx, ready.after, model, shared, ttl) : null
   return {
-    continueUsd: rewriteAllUsd(ctx, r, shared, ttl),
+    continueUsd: readyUsd ?? rewrite,
     compactUsd: ((ctx - s) * r.input + s * r.read + inputs.output * r.output) / 1e6 + rewriteAllUsd(after, ra, shared, ttl),
+    isReady: ready !== null,
+    readyUsd,
+    missUsd: ready !== null ? rewrite : null,
+    freshUsd: freshUsdOf(inputs, model, shared, ttl),
   }
 }
 
+export type ColdCalc = { continueUsd: number; compactUsd: number; isReady: boolean; readyUsd: number | null; missUsd: number | null; freshUsd: number | null }
+
+export function coldWins(c: ColdCalc | null): boolean {
+  return c !== null && !c.isReady && c.compactUsd < c.continueUsd
+}
+
+export type ColdPick = 'talk' | 'compact' | 'fresh'
+
+export function coldPick(c: ColdCalc | null, ctx: number, fresh: number | undefined): ColdPick | null {
+  if (c === null) return null
+  if (c.isReady) return 'talk'
+  if (coldWins(c)) return 'compact'
+  return freshFits(c, ctx, fresh) ? 'fresh' : 'talk'
+}
+
+function freshFits(c: ColdCalc, ctx: number, fresh: number | undefined): boolean {
+  return c.freshUsd !== null && fresh !== undefined && fresh > 0 && ctx >= fresh * LITTLE_SHRINK
+}
+
+export function coldFreshAside(c: ColdCalc | null, ctx: number, fresh: number | undefined): boolean {
+  return c !== null && coldPick(c, ctx, fresh) === 'compact' && freshFits(c, ctx, fresh) && c.freshUsd !== null && c.freshUsd < c.compactUsd
+}
+
+export function freshUsdOf(inputs: Pick<CompactInputs, 'fresh'> | null, model: string, shared = 0, ttl: number = CACHE_TTL_MIN): number | null {
+  const f = inputs?.fresh ?? 0
+  const r = f > 0 ? ratesFor(model, f) : null
+  return r ? rewriteAllUsd(f, r, shared, ttl) : null
+}
+
 export function coldFor(
-  u: Pick<Usage, 'contextTokens' | 'model' | 'sharedTokens' | 'cacheTtlMin'>,
+  u: Pick<Usage, 'contextTokens' | 'model' | 'sharedTokens' | 'cacheTtlMin' | 'switchedFrom' | 'idleSummary'>,
   inputs: CompactInputs,
   ctx = u.contextTokens,
-): { continueUsd: number; compactUsd: number } | null {
-  return coldCompact(ctx, inputs, u.model, u.sharedTokens ?? 0, ttlOf(u))
+): ColdCalc | null {
+  return coldCompact(ctx, inputs, u.model, u.sharedTokens ?? 0, ttlOf(u), readyOf(u))
 }
 
 export const SESSION_TEXT = ['warning', '#d9722b', 'error'] as const
@@ -468,6 +523,7 @@ export function compactPayoff(ctx: number, inputs: CompactInputs, model: string,
   return {
     nowCallUsd,
     afterCallUsd,
+    saveUsd,
     costUsd,
     saveCallUsd,
     saveQuestionUsd: perQ === null ? null : saveCallUsd * perQ,

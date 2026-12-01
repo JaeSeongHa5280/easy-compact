@@ -223,7 +223,9 @@ export function drawPaneGlance(ui: Ui, d: { u: Usage | null; sums: readonly Turn
   const est = estimateFor(u, d.nowMs)
   const cache =
     est.kind === 'cold'
-      ? { text: L('캐시 만료 — 다음 요청은 대화 전체를 다시 씁니다', 'Cache expired — the next request rewrites everything'), color: 'error' }
+      ? est.isReady
+        ? { text: L('캐시 만료 — 엔진이 미리 쓴 요약을 붙여 줄어 이어 갑니다', 'Cache expired — the engine attaches the summary it wrote and continues smaller'), color: 'warning' }
+        : { text: L('캐시 만료 — 다음 요청은 대화 전체를 다시 씁니다', 'Cache expired — the next request rewrites everything'), color: 'error' }
       : est.kind === 'warm' && est.minsLeft !== null
         ? { text: L(`캐시 만료 ${est.minsLeft}분 남음`, `Cache expires in ${est.minsLeft} min`), color: est.minsLeft < cacheWarnFor(thresholds(), est.ttlMin) ? 'warning' : null }
         : null
