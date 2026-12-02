@@ -34,7 +34,7 @@ export type BarData = {
   tidyDraft: string | null
   compactDraft: string | null
   clearAsk: { questions: number | null } | null
-  auto?: { isOn: boolean; label: string; tip: string } | null
+  auto?: { isOn: boolean; label: string; tip: string; left?: number | null; isNear?: boolean; isSoon?: boolean } | null
   aboveRows?: number
   stackButtons?: boolean
   actionsFirst?: boolean
@@ -68,7 +68,6 @@ export type BarActions = {
 }
 
 const autoOffTip = () => L('누르면 이 세션의 이지 오토를 끕니다', 'Press to turn Easy Auto off in this session')
-const autoOnTip = () => L('누르면 이 세션의 이지 오토를 켭니다', 'Press to turn Easy Auto on in this session')
 
 type Drawn = { type?: unknown; props?: Record<string, unknown>; children?: unknown }
 
@@ -233,11 +232,13 @@ export function drawBar(ui: Ui, e: BarEvent, d: BarData, act: BarActions) {
       ? L('컨텍스트가 이미 작아 지금 컴팩트하면 손해입니다', 'The context is already small, so compacting now is a loss')
       : L('아직 컴팩트할 때가 아닙니다', 'Not time to compact yet'))
   setCtxUnit(sNow.ctxUnit)
-  const ctxTip = u
+  const ctxTipBase = u
     ? thr.isRange
       ? L(`컨텍스트 ${ctxNumText(u.contextTokens, u.window, sNow.ctxUnit)} · 컴팩트 구간 ${rangeNumText(thr, u.window, sNow.ctxUnit)}`, `Context ${ctxNumText(u.contextTokens, u.window, sNow.ctxUnit)} · compact range ${rangeNumText(thr, u.window, sNow.ctxUnit)}`)
       : L(`컨텍스트 ${ctxNumText(u.contextTokens, u.window, sNow.ctxUnit)} · 컴팩트 기준 ${rangeNumText(thr, u.window, sNow.ctxUnit)}`, `Context ${ctxNumText(u.contextTokens, u.window, sNow.ctxUnit)} · compact at ${rangeNumText(thr, u.window, sNow.ctxUnit)}`)
     : null
+  const lineLeftNow = d.auto?.left ?? null
+  const ctxTip = ctxTipBase !== null && lineLeftNow !== null ? L(`${ctxTipBase} · 자동 압축까지 ${fmtTokens(lineLeftNow)}`, `${ctxTipBase} · ${fmtTokens(lineLeftNow)} to auto-compact`) : ctxTipBase
   const tipLines = (state: string): string[] => [state]
   const compactText =
     shownLevel === 'cut'
@@ -298,7 +299,8 @@ export function drawBar(ui: Ui, e: BarEvent, d: BarData, act: BarActions) {
   const txtW = (text: string) => widthOf(text, isTerm)
   const gaugePx = gaugeWidth(gaugeShapeNow(), 16)
   const ICON_W = isTerm ? 0 : Math.ceil(gaugePx / CH_PX) + 1
-  const stateWord = shownLevel === 'cut' ? (isRange ? L('늦어짐', 'Overdue') : L('컴팩트 권장', 'Compact advised')) : shownLevel === 'warn' ? (isRange ? L('컴팩트할 때', 'Time to compact') : L('곧 컴팩트할 때', 'Compact soon')) : ''
+  const levelWord = shownLevel === 'cut' ? (isRange ? L('늦어짐', 'Overdue') : L('컴팩트 권장', 'Compact advised')) : shownLevel === 'warn' ? (isRange ? L('컴팩트할 때', 'Time to compact') : L('곧 컴팩트할 때', 'Compact soon')) : ''
+  const stateWord = d.auto?.isSoon === true ? L('곧 자동 압축', 'Auto-compact soon') : levelWord
   const STATE_W = isTerm || !stateWord || mode === 'min' ? 0 : txtW(stateWord) + 1
   const paneName = L('컴팩트 패널', 'Compact pane')
   const winRestW = (isOneRow ? 0 : btnW('—') + 1) + btnW('✕')
@@ -403,7 +405,7 @@ export function drawBar(ui: Ui, e: BarEvent, d: BarData, act: BarActions) {
       ? withTip(
           `band-auto-${autoOn ? 'on' : 'off'}${e.props.isWorking ? '-busy' : ''}`,
           autoBarChip(ui, e.surface, autoName, () => void act.toggleAuto!(), autoOn),
-          [...(d.auto!.label !== L('오토', 'Auto') ? [d.auto!.label] : []), autoOn ? autoOffTip() : autoOnTip(), d.auto!.tip],
+          [...(d.auto!.label !== L('오토', 'Auto') ? [d.auto!.label] : []), d.auto!.tip, ...(autoOn ? [autoOffTip()] : [])],
           tipRight(autoBarChipW(autoName, isTerm)),
         )
       : null
@@ -570,7 +572,7 @@ export function drawBar(ui: Ui, e: BarEvent, d: BarData, act: BarActions) {
   const keepRow = (isCold: boolean) =>
     keepEl(ui, isCold, u?.idleSummary?.after ? Math.min(u.idleSummary.after, u.contextTokens) : null, cold?.isReady === true, isFreshPick && cold ? cold.continueUsd : null)
   const fresh = freshOf(calc, u, inputs)
-  const costLine = costLineEl(ui, calc, u)
+  const costLine = costLineEl(ui, calc, u, !isLoss && d.auto?.isNear === true ? (d.auto.left ?? null) : null)
   const tidyPicker = () => tidyPickerEl(ui, tidyIn, act)
   const saveRow = () => (
     <Box key="e-save" columnGap={1}>

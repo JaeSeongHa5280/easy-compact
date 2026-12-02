@@ -1,7 +1,7 @@
 import type { AutoChain, AutoState, CompactInputs, CompactPhase, Settings, TurnSummary, Usage } from '../types'
-import { average, compactPayoff, estimateFor, isLittleToSave } from './cost'
+import { average, compactPayoff, estimateFor, fmtTokens, isLittleToSave } from './cost'
 import { L } from './i18n'
-import { bandNumText, ctxNumText } from './text'
+import { ctxNumText } from './text'
 
 export const AUTO_WAIT_MS = 500
 export const AUTO_AGAIN_REQUESTS = 3
@@ -26,9 +26,7 @@ export function autoFromStore(raw: unknown, nowMs: number): AutoState | null {
   const c = r.chain
   const chain = c && typeof c === 'object' && c.stage === 'compacting' && typeof c.atMs === 'number' && nowMs - c.atMs < AUTO_STALE_MS ? c : null
   const since = r.since && typeof r.since.requests === 'number' && typeof r.since.atMs === 'number' ? r.since : null
-  const g = r.range
-  const range = g && typeof g.start === 'number' && typeof g.end === 'number' && g.start < g.end ? { start: g.start, end: g.end } : null
-  return { on: r.on, stop, note, chain, since, atMs: nowMs, ...(range ? { range } : {}) }
+  return { on: r.on, stop, note, chain, since, atMs: nowMs }
 }
 
 export function isChainStuck(c: AutoChain, nowMs: number): boolean {
@@ -78,6 +76,7 @@ export type AutoFacts = {
   isLive: boolean
   flowLoaded: boolean
   compactedSince: boolean
+  isSmall?: boolean
 }
 
 export type AutoAction =
@@ -87,7 +86,7 @@ export type AutoAction =
   | { do: 'compacting'; at: number }
   | { do: 'compactingDone'; at: number }
   | { do: 'saveTurn'; turnId: string }
-  | { do: 'toast'; note: 'toggle' | 'save' | 'compact' | 'continue'; isOn?: boolean }
+  | { do: 'toast'; note: 'toggle' | 'save' | 'compact' | 'continue' | 'small'; isOn?: boolean }
   | { do: 'after'; ms: number; ev: AutoEvent }
   | { do: 'event'; ev: AutoEvent }
   | { do: 'save'; path: 'end' | 'mid' }
@@ -99,15 +98,15 @@ export type AutoAction =
   | { do: 'continue' }
   | { do: 'ifDraft'; yes: AutoAction[]; no: AutoAction[] }
 
-const offPatch = (why: 'cold' | 'model') => (a: AutoState): AutoState => ({ ...a, on: false, stop: null, note: why, chain: null, since: null })
 const haltPatch = (why: 'stuck' | 'again') => (a: AutoState): AutoState => ({ ...a, stop: why, note: why, chain: null, since: null })
 const interruptPatch = (a: AutoState): AutoState => (a.chain ? { ...a, chain: { ...a.chain, isInterrupted: true } } : a)
 
 export function autoGate(a: AutoState, f: AutoFacts): AutoAction[] | null {
   if (f.phase === 'tidying' || f.phase === 'compacting') return []
-  if (f.loss === 'cold' || f.loss === 'model') return [{ do: 'set', fn: offPatch(f.loss) }]
+  if (f.isSmall === true) return []
+  if (f.loss === 'cold' || f.loss === 'model') return []
   if (isTooSoon(a)) return [{ do: 'set', fn: haltPatch('again') }]
-  return f.loss === 'loss' ? [] : null
+  return null
 }
 
 function startEnd(a: AutoState, f: AutoFacts): AutoAction[] {
@@ -127,6 +126,7 @@ export function autoStep(m: AutoMachine, ev: AutoEvent, f: AutoFacts): AutoActio
   switch (ev.type) {
     case 'toggle': {
       const isOn = !isAutoActive(a)
+      if (isOn && f.isSmall === true) return [{ do: 'toast', note: 'small' }]
       const patch = (x: AutoState): AutoState => ({
         ...x,
         on: isOn,
@@ -163,7 +163,7 @@ export function autoStep(m: AutoMachine, ev: AutoEvent, f: AutoFacts): AutoActio
       if (c?.stage !== 'wait' || c.atMs !== ev.at) return []
       if (!isAutoActive(a) || m.otherAt >= ev.at) return [{ do: 'end' }]
       if (f.ctx === null || f.ctx < f.autoStart) return [{ do: 'end' }]
-      if (f.cold) return [{ do: 'set', fn: offPatch(f.cold) }]
+      if (f.cold || f.isSmall === true) return [{ do: 'end' }]
       const held: AutoAction = { do: 'set', fn: x => (x.chain?.stage === 'wait' && x.chain.atMs === ev.at ? { ...x, chain: { ...x.chain, atMs: f.nowMs, isDraftHeld: true } } : x) }
       return [
         {
@@ -229,40 +229,51 @@ export function autoStep(m: AutoMachine, ev: AutoEvent, f: AutoFacts): AutoActio
         return f.compactedSince ? [{ do: 'event', ev: { type: 'compactDone' } }] : [{ do: 'end' }]
       }
       if (c) return isChainStuck(c, f.nowMs) ? [{ do: 'end' }] : []
-      return isAutoActive(a) && f.cold ? [{ do: 'set', fn: offPatch(f.cold) }] : []
+      return []
     }
   }
 }
 
-export function autoRangeText(s: Settings, window: number | null | undefined): string {
-  return bandNumText(s.autoStart, s.autoEnd, window, s.ctxUnit === 'both' ? 'size' : s.ctxUnit)
+export type AutoPoints = { start: number; end: number }
+
+const pointText = (v: number, s: Settings, window: number | null | undefined) => ctxNumText(v, window, s.ctxUnit === 'both' ? 'size' : s.ctxUnit)
+
+export function autoRangeText(z: AutoPoints, s: Settings, window: number | null | undefined): string {
+  const [a, b] = [pointText(z.start, s, window), pointText(z.end, s, window)]
+  return L(`답이 끝나면 ${a}부터, 일하는 도중엔 ${b}부터`, `from ${a} when an answer ends, from ${b} mid-work`)
 }
 
-export function autoChipText(a: AutoState | null, s: Settings, ctx: number | null, window: number | null | undefined): string {
+export function autoChipText(a: AutoState | null, z: AutoPoints, s: Settings, ctx: number | null, window: number | null | undefined, isSmall = false): string {
   const name = L('오토', 'Auto')
   if (!a || !a.on) return name
   if (a.stop !== null) return L('오토 멈춤', 'Auto stopped')
+  if (isSmall) return L('오토 · 창이 작아 쉼', 'Auto · window too small')
   if (a.chain?.isDraftHeld) return L('오토 · 입력 칸 글 기다림', 'Auto · waiting for your text')
   const stage = a.chain?.stage
   if (stage === 'saving') return L('오토 · 저장 중', 'Auto · saving')
   if (stage === 'compacting') return L('오토 · 컴팩트 중', 'Auto · compacting')
   if (stage === 'continuing') return L('오토 · 이어가는 중', 'Auto · continuing')
-  if (stage === 'wait' || (ctx !== null && ctx >= s.autoStart)) return L('오토 · 답 끝나면 컴팩트', 'Auto · compacts when the answer ends')
-  return `${name} ${ctxNumText(s.autoStart, window, s.ctxUnit === 'both' ? 'size' : s.ctxUnit)}`
+  if (stage === 'wait' || (ctx !== null && ctx >= z.start)) return L('오토 · 답 끝나면 컴팩트', 'Auto · compacts when the answer ends')
+  return `${name} ${pointText(z.start, s, window)}`
 }
 
-export function autoDraftNote(step: 'save' | 'compact' | 'continue'): string {
+export function autoSmallText(): string {
+  return L('이 창은 작아서 「먼저 기록」(이지 오토)을 쓸 수 없습니다', 'This window is too small for "Save first" (Easy Auto)')
+}
+
+export function autoDraftNote(step: 'save' | 'compact' | 'continue' | 'small'): string {
+  if (step === 'small') return autoSmallText()
   if (step === 'save') return L('입력 칸에 쓰던 글이 있어 이지 오토가 기다립니다 — 보내면 그 답이 끝난 뒤, 지우면 바로 이어 갑니다', 'Easy Auto is waiting for the text in your prompt box — send it and it runs after that answer, clear it and it goes on now')
   if (step === 'compact') return L('입력 칸에 쓰던 글이 있어 이지 오토가 컴팩트를 기다립니다 — 보내거나 지우면 이어 갑니다', 'Easy Auto is holding the compact for the text in your prompt box — send it or clear it and it goes on')
   return L('컴팩트를 마쳤습니다. 입력 칸에 쓰던 글이 있어 [이지 오토 · 이어가기] 글은 보내지 않았습니다', 'Compact done. You have text in the prompt box, so Easy Auto did not send its continue message')
 }
 
-export function autoToggleNote(isOn: boolean, s: Settings, window: number | null | undefined): string {
-  return isOn ? L(`이지 오토를 켰습니다 · ${autoRangeText(s, window)}`, `Easy Auto is on · ${autoRangeText(s, window)}`) : L('이지 오토를 껐습니다', 'Easy Auto is off')
+export function autoToggleNote(isOn: boolean, z: AutoPoints, s: Settings, window: number | null | undefined): string {
+  return isOn ? L(`이지 오토를 켰습니다 · ${autoRangeText(z, s, window)}`, `Easy Auto is on · ${autoRangeText(z, s, window)}`) : L('이지 오토를 껐습니다', 'Easy Auto is off')
 }
 
-export function autoNoteText(note: NonNullable<AutoState['note']>, s: Settings, window: number | null | undefined): string {
-  const front = ctxNumText(s.autoStart, window, s.ctxUnit === 'both' ? 'size' : s.ctxUnit)
+export function autoNoteText(note: NonNullable<AutoState['note']>, z: AutoPoints, s: Settings, window: number | null | undefined): string {
+  const front = pointText(z.start, s, window)
   switch (note) {
     case 'stuck':
       return L(`이지 오토를 이 세션에서 멈췄습니다. 컴팩트하고도 ${front} 아래로 내려가지 않았습니다`, `Easy Auto stopped in this session. Compacting did not bring the context below ${front}`)
@@ -273,4 +284,60 @@ export function autoNoteText(note: NonNullable<AutoState['note']>, s: Settings, 
     case 'model':
       return L('모델을 바꿔 이지 오토를 껐습니다', 'The model changed, so Easy Auto is off')
   }
+}
+
+export function lineLeft(engine: { line: number; isOn: boolean; isKnown?: boolean }, z: AutoPoints, ctx: number | null): { left: number; isNear: boolean } | null {
+  if (engine.isKnown !== true || !engine.isOn || ctx === null) return null
+  const left = Math.max(0, engine.line - ctx)
+  return { left, isNear: left <= z.end - z.start }
+}
+
+export function autoBarTip(
+  isOn: boolean,
+  z: AutoPoints,
+  engine: { line: number; isOn: boolean; isKnown?: boolean },
+  s: Settings,
+  window: number | null | undefined,
+  now: { ctx: number | null; isSmall: boolean } = { ctx: null, isSmall: false },
+): string {
+  const n = (v: number) => pointText(v, s, window)
+  if (now.isSmall) return L(`${autoSmallText()} · ${n(engine.line)}에서 Claude 가 압축`, `${autoSmallText()} · Claude compacts at ${n(engine.line)}`)
+  if (isOn) {
+    return L(
+      `창 끝 전에 먼저 기록 · 답이 끝나면 ${n(z.start)}부터, 일하는 도중엔 ${n(z.end)}부터`,
+      `Saves before the window ends · from ${n(z.start)} when an answer ends, from ${n(z.end)} mid-work`,
+    )
+  }
+  if (!engine.isOn) {
+    return L(
+      'Claude 설정에서 자동 압축이 꺼져 있음 · 스위치를 켜면 이지 오토가 기록하고 컴팩트',
+      "Claude's auto-compact is off in its settings · turn the switch on and Easy Auto saves and compacts",
+    )
+  }
+  const near = lineLeft(engine, z, now.ctx)
+  if (near?.isNear === true) {
+    return L(
+      `곧 자동 압축 · 기록 없이 · ${n(near.left)} 남음 · 스위치를 켜면 먼저 기록`,
+      `Auto-compact soon · nothing saved · ${n(near.left)} to go · turn the switch on to save first`,
+    )
+  }
+  return L(
+    `${n(engine.line)}에서 Claude 가 바로 압축 · 스위치를 켜면 그 전에 기록하고 컴팩트`,
+    `Claude compacts right at ${n(engine.line)} · turn the switch on to save and compact before that`,
+  )
+}
+
+export type EngineChange = { model: string; from: number | 'auto'; to: number | 'auto' }
+
+export function engineSizeText(value: number | 'auto', window: number | null): string {
+  if (value !== 'auto') return fmtTokens(value)
+  return window === null ? L('자동', 'Auto') : L(`자동 · 약 ${fmtTokens(window)}`, `Auto · ~${fmtTokens(window)}`)
+}
+
+export function engineChangeText(model: string, to: number | 'auto', window: number, isUndo: boolean): string {
+  const ko = to === 'auto' ? `자동(약 ${fmtTokens(window)})으로` : `${fmtTokens(to)} ${/[kK]$/.test(fmtTokens(to)) ? '로' : '으로'}`
+  const en = to === 'auto' ? `auto (~${fmtTokens(window)})` : fmtTokens(to)
+  return isUndo
+    ? L(`${model} 의 자동 압축 크기를 ${ko} 되돌렸습니다`, `Auto-compact size for ${model} is back to ${en}`)
+    : L(`${model} 의 자동 압축 크기를 ${ko} 바꿨습니다 · 이 모델을 쓰는 세션에 적용`, `Auto-compact size for ${model} is now ${en} · applies to sessions on ${model}`)
 }

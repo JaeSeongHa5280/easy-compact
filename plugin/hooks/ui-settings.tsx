@@ -1,7 +1,7 @@
 import type { ChangeGroup, CostShow, Optimal, ScreenView, Settings, Source, TidyStyleId, TtlConfig, UpdateState } from '../types'
 import { approxUsd, cacheWarnFor, fmtTokens, fmtUsd, fmtUsdRange, krwRateDate, krwRateText, modelName, ratesFor, rewriteAllUsd, SESSION_TEXT, thresholds, ttlName, writeRate } from './cost'
-import { isSlim, LAYOUTS, layoutName, layoutUse, PARTS, levelName, partName, partUse, setPart, BAND_MODES, BAND_PARTS, bandModeName, bandAutoUse, bandStateText, bandModeUse, bandPartName, bandShowOf, chooseScreen, editView, foldName, fmtUsd0, MONEY_COLOR_STEPS, nudgeSessionColor, paneAutoUse, paneSyncUse, infoName, infoUse, resetCustom, SCREEN_PRESETS, screenName, screenUse, screenStateText, setBandPart, setFolded, setLimits, viewOf, chooseTidy, customName, customUse, DEFAULT_SETTINGS, nudgeCache, CACHE_STEPS, CACHE_STEPS_5M, parseTokens, RANGE_BANDS, RANGE_ROWS, setCompactAt, thresholdsOf, TIDY_IDS, tidyStyles, tidySteps, usesCustom, BAND_ORDER_DEFAULT, moveEarlier, normalizeOrder, MONEY_ORDERS, moneyOf, withMoney, compactText, tidyBody, rangeBands, rangeRows, compactMax, contextWindowNow, autoCompactAt, revealWhere, autoBands, autoRangeDefault, setAutoRange } from './settings'
-import type { MoneyColorKey } from './settings'
+import { isSlim, LAYOUTS, layoutName, layoutUse, PARTS, levelName, partName, partUse, setPart, BAND_MODES, BAND_PARTS, bandModeName, bandAutoUse, bandStateText, bandModeUse, bandPartName, bandShowOf, chooseScreen, editView, foldName, fmtUsd0, MONEY_COLOR_STEPS, nudgeSessionColor, paneAutoUse, paneSyncUse, infoName, infoUse, resetCustom, SCREEN_PRESETS, screenName, screenUse, screenStateText, setBandPart, setFolded, setLimits, viewOf, chooseTidy, customName, customUse, DEFAULT_SETTINGS, nudgeCache, CACHE_STEPS, CACHE_STEPS_5M, parseTokens, RANGE_BANDS, RANGE_ROWS, setCompactAt, thresholdsOf, TIDY_IDS, tidyStyles, tidySteps, usesCustom, BAND_ORDER_DEFAULT, moveEarlier, normalizeOrder, MONEY_ORDERS, moneyOf, withMoney, compactText, tidyBody, rangeBands, rangeRows, compactMax, contextWindowNow, autoCompactAt, revealWhere } from './settings'
+import type { EngineAuto, MoneyColorKey } from './settings'
 import { COMPACT_MIN, penaltyAt, rangeThresholdsFor, thresholdsFor, WARN_RATIO } from './optimal'
 import { L } from './i18n'
 import type { Lang } from './i18n'
@@ -13,6 +13,8 @@ import type { LineCell } from './ui-band'
 import { bandNumText, cellsOf, ctxNumText, paneTitle, widthOf } from './text'
 import { GAUGE_SHAPES } from './gauge'
 import { autoIcon } from './ui-auto'
+import { engineChangeText, engineSizeText } from './auto'
+import type { EngineChange } from './auto'
 import type { GaugeShape } from './gauge'
 import { statusLineUse } from './status-line'
 import { diagOwnText, diagSummary, ISSUE_URL, nativePath } from './diag'
@@ -63,6 +65,26 @@ export type SettingsActions = {
   diagCopyPath: (surface?: string) => void
   setTab: (tab: SettingsTab) => void
   sizeError?: (msg: string | null) => void
+} & AutoPaneActions
+
+export type AutoPaneInfo = {
+  isOn: boolean
+  zone: { start: number; end: number }
+  isSmall?: boolean
+  margin?: number
+  engine: EngineAuto
+  model: string
+  windows: readonly number[]
+  canSet: boolean
+  isPending: boolean
+  change: EngineChange | null
+}
+
+export type AutoPaneActions = {
+  setAuto?: (isOn: boolean) => void
+  setEngineWindow?: (value: number | 'auto') => void
+  undoEngineWindow?: () => void
+  enableEngineAuto?: () => void
 }
 
 export type SettingsTab = 'bar' | 'chip' | 'pane' | 'compact' | 'gen'
@@ -101,6 +123,7 @@ export function drawSettings(
   tab: SettingsTab = 'bar',
   genExtra: unknown[] = [],
   sizeErr: string | null = null,
+  auto: AutoPaneInfo | null = null,
 ) {
   const { Box, Button, Code, Input, Select, Text } = ui
   const ttl = cache?.ttl ?? 60
@@ -573,7 +596,7 @@ export function drawSettings(
   ]
 
   const zoneCard = plainCard(ui, 'set-zone', L('컴팩트 시점', 'When to compact'), [
-    drawCompactTiming({ save, sizeError: msg => act.sizeError?.(msg), toggle: act.toggleFold }, ui, s, opt, ctxNow, surface, cols === null ? null : cols - CARD_INSET, cache, 'simple', sizeErr, open, null, true),
+    drawCompactTiming({ save, sizeError: msg => act.sizeError?.(msg), toggle: act.toggleFold, setAuto: act.setAuto, setEngineWindow: act.setEngineWindow, undoEngineWindow: act.undoEngineWindow, enableEngineAuto: act.enableEngineAuto }, ui, s, opt, ctxNow, surface, cols === null ? null : cols - CARD_INSET, cache, 'simple', sizeErr, open, auto, 'settings'),
   ])
   const compactTab = [zoneCard, tidyNote, isLean ? null : cacheSection]
 
@@ -605,7 +628,7 @@ export function drawSettings(
   )
 }
 
-export type TimingActions = { save: (next: Settings) => void; sizeError: (msg: string | null) => void; toggle?: (key: string) => void }
+export type TimingActions = { save: (next: Settings) => void; sizeError: (msg: string | null) => void; toggle?: (key: string) => void } & AutoPaneActions
 
 export function drawCompactTiming(
   act: TimingActions,
@@ -619,8 +642,8 @@ export function drawCompactTiming(
   mode: 'simple' | 'detail',
   sizeErr: string | null = null,
   open: Record<string, boolean> = {},
-  autoBand: { start: number; end: number } | null = null,
-  withAuto = false,
+  auto: AutoPaneInfo | null = null,
+  where: 'settings' | 'pane' = 'pane',
 ) {
   const { Box, Button, Input, Select, Text } = ui
   const ttl = cache?.ttl ?? 60
@@ -645,7 +668,19 @@ export function drawCompactTiming(
     opt?.capped != null
       ? L(` ${model}는 ${fmtTokens(opt.capped)}를 넘으면 요금이 5배라 그 아래로 묶습니다.`, ` ${model} costs 5× above ${fmtTokens(opt.capped)}, so it stays below that.`)
       : ''
-  const penOf = (size: number) => (inputs && opt?.model ? (penaltyAt(size, opt.model, inputs, opt.growth)?.pct ?? null) : null)
+  const lineCut = auto !== null && auto.engine.isKnown && auto.engine.isOn ? auto.engine.line : null
+  const allBands = rangeBands()
+  const cutBands = lineCut === null ? allBands : allBands.filter(([a]) => a < lineCut).map(([a, b]) => [a, Math.min(b, lineCut)] as const)
+  const noBands = cutBands.length === 0
+  const bandsNow = (): readonly (readonly [number, number])[] => (noBands ? allBands.slice(0, 1) : cutBands)
+  const isCut = (a: number, b: number) => lineCut !== null && b === lineCut && allBands.some(([x, y]) => x === a && y > lineCut)
+  const optAtLine = lineCut !== null && opt?.at != null && opt.at >= lineCut
+  const penRaw = (size: number) => (inputs && opt?.model ? (penaltyAt(size, opt.model, inputs, opt.growth)?.pct ?? null) : null)
+  const penBase = optAtLine && lineCut !== null ? penRaw(lineCut) : null
+  const penOf = (size: number) => {
+    const p = penRaw(size)
+    return p === null || penBase === null ? p : ((1 + p / 100) / (1 + penBase / 100) - 1) * 100
+  }
 
   const cell = (key: string, width: number, el: unknown) => (
     <Box key={key} width={width} flexShrink={0}>
@@ -800,10 +835,11 @@ export function drawCompactTiming(
       : []),
   ]
 
-  const starAt = opt?.at != null && inputs ? rangeBands().findIndex(([a, b]) => opt.at! >= a && opt.at! < b) : -1
+  const starAt = opt?.at != null && inputs ? (optAtLine ? bandsNow().length - 1 : bandsNow().findIndex(([a, b]) => opt.at! >= a && opt.at! < b)) : -1
   const bandName = (a: number, b: number) => bandNumText(a, b, contextWindowNow(), s.ctxUnit)
   const num = (n: number) => ctxNumText(n, contextWindowNow(), s.ctxUnit)
-  const bandLabels = rangeBands().map(([a, b]) => bandName(a, b))
+  const selBands = lineCut === null ? allBands : allBands.filter(([a, b]) => a < lineCut || (a === d.rangeStart && b === d.rangeEnd))
+  const bandLabels = selBands.map(([a, b]) => bandName(a, b))
   const manualLabel = L('직접 입력…', 'Enter a size…')
   const allText = L('모든 세션', 'All sessions')
   const allNote = <Text key="cmp-all">{allText}</Text>
@@ -811,7 +847,7 @@ export function drawCompactTiming(
     choiceControl(
       ui,
       'cmp-range-select',
-      [...rangeBands().map(([a, b], i) => ({ value: `${a}-${b}`, label: bandLabels[i]! })), { value: 'manual', label: manualLabel }],
+      [...selBands.map(([a, b], i) => ({ value: `${a}-${b}`, label: bandLabels[i]! })), { value: 'manual', label: manualLabel }],
       value,
       v => {
         act.sizeError(null)
@@ -838,7 +874,7 @@ export function drawCompactTiming(
     }
     const usd2 = (x: number | null, y: number | null) => (x === null || y === null ? '—' : fmtUsdRange(x, y))
     const curVerdict = penVerdict(penOf(d.rangeStart))
-    const curStar = starAt >= 0 && rangeBands().findIndex(([a, b]) => a === d.rangeStart && b === d.rangeEnd) === starAt
+    const curStar = starAt >= 0 && bandsNow().findIndex(([a, b]) => a === d.rangeStart && b === d.rangeEnd) === starAt
     const dot = (isFirst: boolean) => (isFirst ? null : <Text dimColor>{' · '}</Text>)
     const pair = (key: string, label: string, value: string): LineCell => ({
       key,
@@ -882,11 +918,22 @@ export function drawCompactTiming(
       choiceW([...bandLabels, manualLabel]) + widthOf(allText, isTerminal) + 1,
       [isLean ? rangeNow : null, errLine].filter(x => x !== null),
     )
-    const starBand = starAt >= 0 ? rangeBands()[starAt]! : null
+    const starCut = starAt >= 0 ? bandsNow()[starAt]! : null
+    const starBand = starCut ? (allBands.find(([x]) => x === starCut[0]) ?? starCut) : null
     const isStarOn = starBand !== null && d.rangeStart === starBand[0] && d.rangeEnd === starBand[1]
+    const canPickStar = starBand !== null && (lineCut === null || starBand[1] <= lineCut)
     const pickStar = L('컴팩트 구간으로', 'Set as compact range')
     const recommend =
-      starBand && opt?.at != null && !isStarOn ? (
+      optAtLine && lineCut !== null && opt?.at != null ? (
+        <Box key="cmp-recommend" columnGap={1} alignItems="center" flexWrap="wrap" marginTop={1}>
+          <Box key="cmp-recommend-name">
+            <Text bold color={STAR_COLOR}>
+              {L(`★ 최적 = 자동 압축 자리 ${num(lineCut)}`, `★ Best = the auto-compact point ${num(lineCut)}`)}
+            </Text>
+          </Box>
+          <Text dimColor>{L(`· 이 세션의 최적 ${num(opt.at)}는 창 밖입니다`, `· this session's best ${num(opt.at)} is outside the window`)}</Text>
+        </Box>
+      ) : starBand && opt?.at != null && !isStarOn ? (
         <Box key="cmp-recommend" columnGap={1} alignItems="center" flexWrap="wrap" marginTop={1}>
           <Box key="cmp-recommend-name">
             <Text bold color={STAR_COLOR}>
@@ -894,13 +941,13 @@ export function drawCompactTiming(
             </Text>
           </Box>
           <Text dimColor>{L(`· 최적 ${num(opt.at)}`, `· best ${num(opt.at)}`)}</Text>
-          <Button key="cmp-recommend-pick" label={pickStar} variant="secondary" onPress={() => edit({ ...d, follow: true, rangeStart: starBand[0], rangeEnd: starBand[1] })} />
+          {canPickStar ? <Button key="cmp-recommend-pick" label={pickStar} variant="secondary" onPress={() => edit({ ...d, follow: true, rangeStart: starBand[0], rangeEnd: starBand[1] })} /> : null}
         </Box>
       ) : null
-    const highBad = rangeBands().find(([a], i) => i > starAt && isNotRecommended(penOf(a)))
-    const lastBand = rangeBands()[rangeBands().length - 1]!
+    const highBad = bandsNow().find(([a], i) => i > starAt && isNotRecommended(penOf(a)))
+    const lastBand = bandsNow()[bandsNow().length - 1]!
     const lastBandName = bandName(lastBand[0], lastBand[1])
-    const lowBad = rangeBands().filter(([a], i) => i < starAt && isNotRecommended(penOf(a)))
+    const lowBad = bandsNow().filter(([a], i) => i < starAt && isNotRecommended(penOf(a)))
     const badParts = [
       lowBad.length > 0 ? bandName(lowBad[0]![0], lowBad[lowBad.length - 1]![1]) : null,
       highBad ? L(`${num(highBad[0])} 이상`, `${num(highBad[0])} and up`) : null,
@@ -908,17 +955,18 @@ export function drawCompactTiming(
     const badDesc =
       badParts.length > 0
         ? L(
-            `${badParts.join(' · ')} 구간으로, 최적보다 요청당 +${PEN_BAD_PCT}% 넘게 듭니다${highBad ? `. ${lastBandName} 구간은 자동 컴팩트(약 ${fmtTokens(autoCompactAt())}) 바로 앞입니다` : ''}`,
+            `${badParts.join(' · ')} 구간으로, 최적보다 요청당 +${PEN_BAD_PCT}% 넘게 듭니다${highBad ? `. ${lastBandName} 구간은 클로드 기본 자동 압축(약 ${fmtTokens(autoCompactAt())}) 바로 앞입니다` : ''}`,
             `${badParts.join(' · ')}: over +${PEN_BAD_PCT}% per request vs best${highBad ? `. ${lastBandName} is right before auto-compact (~${fmtTokens(autoCompactAt())})` : ''}`,
           )
         : null
     const tableOpen = true
     const pens = (a: number, b: number) => (penOf(a) === null || penOf(b) === null ? '—' : `${pctText(penOf(a))}~${pctText(penOf(b))}%`)
-    const isOnBand = (a: number, b: number) => d.rangeStart === a && d.rangeEnd === b
+    const isOnBand = (a: number, b: number) => d.rangeStart === a && (d.rangeEnd === b || (isCut(a, b) && d.rangeEnd > b))
     type Col = { id: string; head: string; cells: string[] }
-    const colOf = (id: string, head: string, cell: (a: number, b: number, i: number) => string): Col => ({ id, head, cells: rangeBands().map(([a, b], i) => cell(a, b, i)) })
-    const bandCol = colOf('band', L('크기 구간', 'Size range'), (a, b) => bandNumText(a, b, contextWindowNow(), s.ctxUnit === 'both' ? 'size' : s.ctxUnit))
-    const verdictCol = colOf('verdict', L('판정', 'Verdict'), (a, _b, i) => (i === starAt ? L('★ 최적', '★ Best') : (penVerdict(penOf(a))?.word ?? '')))
+    const colOf = (id: string, head: string, cell: (a: number, b: number, i: number) => string): Col => ({ id, head, cells: bandsNow().map(([a, b], i) => cell(a, b, i)) })
+    const endsAtLine = (b: number) => lineCut !== null && b === lineCut
+    const bandCol = colOf('band', L('크기 구간', 'Size range'), (a, b) => `${bandNumText(a, b, contextWindowNow(), s.ctxUnit === 'both' ? 'size' : s.ctxUnit)}${endsAtLine(b) ? L(' 선까지', ' (line)') : ''}`)
+    const verdictCol = colOf('verdict', L('판정', 'Verdict'), (a, _b, i) => (i === starAt ? (optAtLine ? L('★ 최적 · 자동 압축 자리', '★ Best · auto-compact point') : L('★ 최적', '★ Best')) : (penVerdict(penOf(a))?.word ?? '')))
     const extraCols = [
       colOf('read', L('요청 1회', 'One read'), (a, b) => usd2(usdAt(a, 'read'), usdAt(b, 'read'))),
       colOf('q', L(`질문 1개(${Q_STEPS}회 가정)`, `Question (${Q_STEPS} req)`), (a, b) => usd2(qAt(a), qAt(b))),
@@ -928,16 +976,24 @@ export function drawCompactTiming(
     const colW = (c: Col) => Math.max(widthOf(c.head, isTerminal), ...c.cells.map(x => widthOf(x, isTerminal))) + (isTerminal ? 3 : 2)
     const nowTagText = ctxNow !== null && ctxNow > 0 ? L(`지금 ${num(ctxNow)}`, `Now ${num(ctxNow)}`) : null
     const chosenTag = L('고른 구간', 'Chosen')
-    const autoTag = L('오토', 'Auto')
-    const isAutoBand = (a: number, b: number) => autoBand !== null && autoBand.start === a && autoBand.end === b
-    const nowIdx = nowTagText === null ? -1 : rangeBands().findIndex(([a, b], i, all) => ctxNow! >= a && (ctxNow! < b || (i === all.length - 1 && ctxNow! <= b)))
+    const autoTag = L('먼저 기록', 'Save first')
+    const autoZoneNow = auto !== null && auto.isOn && auto.isSmall !== true ? auto.zone : null
+    const isAutoBand = (a: number, b: number) => autoZoneNow !== null && a < autoZoneNow.end && b > autoZoneNow.start
+    const engLine = auto !== null && auto.engine.isOn && lineCut === null ? auto.engine.line : null
+    const engTag = engLine === null ? '' : L(`자동 압축 ${num(engLine)}`, `Auto-compact ${num(engLine)}`)
+    const pastTag = L('자동 압축이 먼저', 'Auto-compact comes first')
+    const isEngBand = (a: number, b: number, i: number, all: readonly unknown[]) => engLine !== null && engLine >= a && (engLine < b || (i === all.length - 1 && engLine <= b))
+    const isPastEng = (a: number) => engLine !== null && a > engLine
+    const nowIdx = nowTagText === null ? -1 : bandsNow().findIndex(([a, b], i, all) => ctxNow! >= a && (ctxNow! < b || (i === all.length - 1 && ctxNow! <= b)))
     const nowAtBand = (i: number) => i === nowIdx
     const autoTagW = widthOf(autoTag, isTerminal) + (isTerminal ? 0 : 3)
     const tagsW = (i: number, isChosen: boolean, isAuto: boolean) => {
-      const parts = [isChosen ? widthOf(chosenTag, isTerminal) : 0, isAuto ? autoTagW : 0, nowAtBand(i) ? widthOf(nowTagText!, isTerminal) + 2 : 0].filter(w => w > 0)
+      const [ba, bb] = bandsNow()[i]!
+      const engW = isEngBand(ba, bb, i, bandsNow()) ? widthOf(engTag, isTerminal) : isPastEng(ba) ? widthOf(pastTag, isTerminal) : 0
+      const parts = [isChosen ? widthOf(chosenTag, isTerminal) : 0, isAuto ? autoTagW : 0, engW, nowAtBand(i) ? widthOf(nowTagText!, isTerminal) + 2 : 0].filter(w => w > 0)
       return parts.reduce((s, w) => s + w, 0) + Math.max(0, parts.length - 1) * 3
     }
-    const tagMax = Math.max(0, ...rangeBands().map(([a, b], i) => tagsW(i, isOnBand(a, b), isAutoBand(a, b))))
+    const tagMax = Math.max(0, ...bandsNow().map(([a, b], i) => tagsW(i, isOnBand(a, b), isAutoBand(a, b))))
     const tagW = tagMax > 0 ? tagMax + (isTerminal ? 3 : 2) : 0
     const room = cols === null ? Number.POSITIVE_INFINITY : cols - 4
     let kept = extraCols
@@ -951,7 +1007,7 @@ export function drawCompactTiming(
     const showQ = has('q')
     const showCold = has('cold')
     const rowColor = (i: number): string | undefined => {
-      const [a] = rangeBands()[i]!
+      const [a] = bandsNow()[i]!
       return i === starAt ? STAR_COLOR : (penVerdict(penOf(a))?.color ?? penColorOf(penOf(a)) ?? undefined)
     }
     const cellColor = (c: Col, i: number): string | undefined => (c.id === 'band' ? (i === starAt ? STAR_COLOR : undefined) : rowColor(i))
@@ -960,7 +1016,7 @@ export function drawCompactTiming(
         {el}
       </Box>
     )
-    const bands = rangeBands()
+    const bands = bandsNow()
     const hasNow = ctxNow !== null && ctxNow > 0
     const nowAt = !hasNow ? -1 : bands.findIndex(([a, b], i) => ctxNow! >= a && (ctxNow! < b || (i === bands.length - 1 && ctxNow! <= b)))
     const isBelowFirst = hasNow && nowAt < 0 && ctxNow! < bands[0]![0]
@@ -973,6 +1029,8 @@ export function drawCompactTiming(
         </Box>
       ) : null
     const cw = (c: Col) => colW(c)
+    const tagRoom = Number.isFinite(room) ? Math.max(isTerminal ? 12 : 10, room - shownCols.reduce((sum, c) => sum + colW(c), 1)) : tagW
+    const tagBoxW = Math.min(tagW, tagRoom)
     const tagCell = (i: number, isChosen: boolean, isAuto: boolean) => {
       if (tagW === 0) return null
       const tags: unknown[] = []
@@ -987,6 +1045,11 @@ export function drawCompactTiming(
           </Box>,
         )
       }
+      const [ta, tb] = bandsNow()[i]!
+      if (isEngBand(ta, tb, i, bandsNow()) || isPastEng(ta)) {
+        tags.push(dot('t-dot-e'))
+        tags.push(<Text key="t-eng" dimColor>{isPastEng(ta) ? pastTag : engTag}</Text>)
+      }
       if (nowAtBand(i)) {
         tags.push(dot('t-dot-n'))
         tags.push(
@@ -996,7 +1059,7 @@ export function drawCompactTiming(
         )
       }
       return (
-        <Box key={`${i}-tag`} width={tagW} flexShrink={0} paddingLeft={1} columnGap={1} alignItems="center">
+        <Box key={`${i}-tag`} width={tagBoxW} flexShrink={0} paddingLeft={1} columnGap={1} alignItems="center" {...(tagBoxW < tagW ? { flexWrap: 'wrap' as const } : {})}>
           {tags.filter(t => t !== null)}
         </Box>
       )
@@ -1005,15 +1068,15 @@ export function drawCompactTiming(
       <Box key="cmp-grid" flexDirection="column" marginTop={isBelowFirst ? 0 : 1}>
         <Box key="cmp-grid-h">
           {shownCols.map(c => gcell(`h-${c.id}`, cw(c), <Text dimColor>{c.head}</Text>))}
-          {tagW > 0 ? <Box key="h-tag" width={tagW} flexShrink={0} /> : null}
+          {tagW > 0 ? <Box key="h-tag" width={tagBoxW} flexShrink={0} /> : null}
         </Box>
-        {rangeBands().map(([a, b], i) => {
+        {bandsNow().map(([a, b], i) => {
           const cells = shownCols.map(c => {
             const col = cellColor(c, i)
             return gcell(
               `${i}-${c.id}`,
               cw(c),
-              <Text {...(isOnBand(a, b) ? { bold: true } : {})} {...(col ? { color: col } : {})}>
+              <Text {...(isOnBand(a, b) ? { bold: true } : {})} {...(isPastEng(a) ? { dimColor: true } : col ? { color: col } : {})}>
                 {c.cells[i]!}
               </Text>,
             )
@@ -1062,6 +1125,13 @@ export function drawCompactTiming(
             )}
         </Box>
         {grid}
+        {lineCut !== null && cutBands.length < allBands.length ? (
+          <Box key="cmp-cut-note">
+            <Text dimColor wrap="wrap">
+              {L(`${num(lineCut)} 위 구간은 이 창에서 닿지 않아 그리지 않습니다. 창을 키우면 다시 보입니다.`, `Ranges above ${num(lineCut)} can't be reached in this window, so they aren't drawn. Raise the window to see them again.`)}
+            </Text>
+          </Box>
+        ) : null}
         {isTerminal && tableOpen ? legendOf() : null}
       </Box>
     )
@@ -1107,7 +1177,12 @@ export function drawCompactTiming(
           </Box>
       )
     }
-    rows = isLean ? [rangePick] : [rangePick, recommend, tableUnit]
+    const noBandsNote = noBands ? (
+      <Text key="cmp-no-bands" color="warning" wrap="wrap">
+        {L('이 창은 첫 구간(100k)보다 먼저 압축됩니다. 구간 알림을 쓸 수 없습니다.', 'This window compacts before the first range (100k), so range alerts cannot be used.')}
+      </Text>
+    ) : null
+    rows = isLean ? [rangePick, noBandsNote] : noBands ? [rangePick, noBandsNote] : [rangePick, recommend, tableUnit]
   } else {
     const pen = penOf(dt.ctxCut)
     const pct = pen === null ? null : Math.round(pen)
@@ -1181,40 +1256,211 @@ export function drawCompactTiming(
     ]
   }
 
-  const autoNowValue = `${s.autoStart}-${s.autoEnd}`
-  const autoName = (a: number, b: number) => bandNumText(a, b, contextWindowNow(), s.ctxUnit)
-  const autoOpts = autoBands().map(([a, b]) => ({ value: `${a}-${b}`, label: autoName(a, b) }))
-  const autoChoices = autoOpts.some(o => o.value === autoNowValue) ? autoOpts : [...autoOpts, { value: autoNowValue, label: autoName(s.autoStart, s.autoEnd) }]
-  const autoFresh = autoRangeDefault()
-  const autoRow = withAuto
+  const A = auto
+  const unitNow = s.ctxUnit === 'both' ? 'size' : s.ctxUnit
+  const sz = (v: number) => ctxNumText(v, contextWindowNow(), unitNow)
+  const thisText = L('이 세션', 'This session')
+  const lineText = A ? sz(A.engine.line) : ''
+  const frontText = A ? sz(A.zone.start) : ''
+  const backText = A ? sz(A.zone.end) : ''
+  const isSmallWin = A?.isSmall === true
+  const isEasy = A !== null && A.isOn && !isSmallWin
+  const dimLine = (key: string, text: string, color?: string) => (
+    <Text key={key} wrap="wrap" {...(color ? { color } : { dimColor: true })}>
+      {text}
+    </Text>
+  )
+  const lateLine =
+    A === null || !A.engine.isOn || !A.engine.isKnown
+      ? null
+      : dt.ctxWarn >= A.engine.line
+        ? dimLine(
+            'cmp-late',
+            L(
+              `자동 압축(${lineText})이 이 ${d.follow ? '구간' : '크기'}보다 먼저 걸립니다. ${d.follow ? '구간을' : '크기를'} 낮추거나 작업 창을 키우세요.`,
+              `Auto-compact (${lineText}) comes before this ${d.follow ? 'range' : 'size'}. Lower the ${d.follow ? 'range' : 'size'} or raise the working window.`,
+            ),
+            'warning',
+          )
+        : dt.ctxCut >= A.engine.line
+          ? dimLine(
+              'cmp-late',
+              L(
+                `${d.follow ? '구간 끝' : '정한 크기'}(${sz(dt.ctxCut)})이 자동 압축 뒤라 「${d.follow ? '늦어짐' : '컴팩트 권장'}」은 뜨지 않습니다.`,
+                `The ${d.follow ? 'end of the range' : 'set size'} (${sz(dt.ctxCut)}) is past auto-compact, so "${d.follow ? 'Overdue' : 'Compact advised'}" never shows.`,
+              ),
+              'warning',
+            )
+          : null
+  const modeName = L('창 끝에서', 'Window end')
+  const modeLabels = [L('바로 압축', 'Compact'), L('먼저 기록', 'Save first')] as const
+  const smallText = L(
+    `이 창은 작아서 「먼저 기록」을 쓸 수 없습니다. 기록을 시작할 자리(${frontText})가 컴팩트 뒤 크기보다 아래입니다.`,
+    `This window is too small for "Save first": the point where saving would start (${frontText}) is below the size after a compact.`,
+  )
+  const endText = !A
+    ? ''
+    : isSmallWin
+      ? smallText
+      : A.isOn
+        ? L(
+            `창 끝에 닿기 전에 진행 내용을 먼저 기록하고 컴팩트합니다. 답이 끝났을 때 ${frontText}부터, 일하는 도중엔 ${backText}부터입니다. 놓치면 ${lineText}에서 Claude 가 압축합니다.`,
+            `Saves your progress and compacts before the window ends: from ${frontText} when an answer ends, from ${backText} mid-work. If it misses, Claude compacts at ${lineText}.`,
+          )
+        : A.engine.isOn
+          ? L(`Claude 가 ${lineText}에서 바로 압축합니다. 진행 내용을 따로 기록하지 않습니다.`, `Claude compacts right at ${lineText}. Progress is not saved separately.`)
+          : L('Claude 의 자동 압축이 꺼져 있어 알아서 압축되지 않습니다.', "Claude's auto-compact is off, so nothing compacts on its own.")
+  const modeRow = A
     ? row(
-        'auto-range-pick',
-        L('이지 오토 구간', 'Easy Auto range'),
+        'auto-mode-pick',
+        modeName,
         L(
-          `이 세션에만 적용되고, 새 세션은 ${autoName(autoFresh.start, autoFresh.end)}에서 시작합니다. 답이 끝났을 때 앞쪽을 넘었으면 저장하고 컴팩트합니다. 일하는 도중 뒤쪽을 넘으면 멈추고 저장, 컴팩트한 뒤 이어서 합니다. 켜기는 [컴팩트] 팝업에서 합니다.`,
-          `Applies to this session only; a new session starts at ${autoName(autoFresh.start, autoFresh.end)}. When an answer ends past the start, it saves and compacts. If work goes past the end, it pauses, saves, compacts and then continues. Turn it on from the [Compact] popup.`,
+          '「먼저 기록」이 이지 오토입니다. 세션마다 고르고, 새 세션은 「바로 압축」으로 시작합니다. 바의 이지 오토 스위치와 같은 값입니다.',
+          '"Save first" is Easy Auto. It is picked per session; a new session starts on "Compact". This is the same value as the Easy Auto switch on the bar.',
         ),
         [
-          <Text key="auto-this">
-            {L('이 세션', 'This session')}
-          </Text>,
-          choiceControl(ui, 'auto-range-select', autoChoices, autoNowValue, v => {
-            const [a, b] = v.split('-').map(Number)
-            if (a && b) act.save(setAutoRange(s, a, b))
-          }),
+          <Text key="auto-this">{thisText}</Text>,
+          segGroup(ui, 'auto-mode-seg', [
+            segButton(ui, 'auto-mode-base', modeLabels[0], !isEasy, () => act.setAuto?.(false)),
+            segButton(ui, 'auto-mode-easy', modeLabels[1], isEasy, () => act.setAuto?.(true)),
+          ]),
         ],
-        choiceW(autoChoices.map(o => o.label)) + widthOf(L('이 세션', 'This session'), isTerminal) + 2,
-        [],
-        <Box key="auto-range-name" columnGap={1} alignItems="center">
-          {autoIcon(ui, surface, 'auto-range-icon', 12)}
-          <Text>{L('이지 오토 구간', 'Easy Auto range')}</Text>
-        </Box>,
+        choiceW([...modeLabels]) + widthOf(thisText, isTerminal) + 4,
+        where === 'settings'
+          ? [
+              dimLine('auto-mode-desc', endText, isSmallWin ? 'warning' : undefined),
+              dimLine('auto-mode-alias', L('「먼저 기록」이 이지 오토입니다. 바의 이지 오토 스위치와 같은 값입니다.', '"Save first" is Easy Auto — the same value as the Easy Auto switch on the bar.')),
+            ]
+          : isSmallWin
+            ? [dimLine('auto-mode-desc', smallText, 'warning')]
+            : [],
       )
     : null
+  const sizeName = L('작업 창', 'Working window')
+  const modelTag = A ? L(`${A.model} 모델`, `${A.model} model`) : ''
+  const curSize: number | 'auto' = A && A.engine.source === 'settings' ? A.engine.window : 'auto'
+  const sizeOpts = A
+    ? [
+        { value: 'auto', label: engineSizeText('auto', A.engine.source === 'settings' ? null : A.engine.window) },
+        ...[...new Set([...A.windows, ...(curSize === 'auto' ? [] : [curSize])])].sort((x, y) => x - y).map(w => ({ value: String(w), label: fmtTokens(w) })),
+      ]
+    : []
+  const sizeState = A
+    ? !A.engine.isOn
+      ? L(
+          'Claude 설정에서 자동 압축이 꺼져 있습니다. 「먼저 기록」을 고른 세션은 그대로 돕니다. 다만 놓쳤을 때 받아 줄 압축이 없습니다.',
+          'Auto-compact is off in Claude settings. Sessions on "Save first" still run, but nothing catches a miss.',
+        )
+      : L(
+          `Claude 의 자동 압축 크기입니다. 약 ${lineText}에 닿으면 압축합니다. 게이지 · 분모 · 구간 목록 · 비용 표가 이 창을 따릅니다.`,
+          `Claude's auto-compact size. It compacts at about ${lineText}. The gauge, the denominator, the range list and the cost table follow this window.`,
+        )
+    : ''
+  const sizeFixed =
+    A === null || !A.engine.isOn
+      ? null
+      : A.engine.source === 'env'
+        ? L('CLAUDE_CODE_AUTO_COMPACT_WINDOW 가 정해져 있어 여기서는 바꿀 수 없습니다.', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW is set, so it cannot be changed here.')
+        : !A.canSet
+          ? L('여기서는 바꿀 수 없습니다. Claude 설정의 Auto-compact window 또는 /autocompact 로 바꿉니다.', 'It cannot be changed here. Use Auto-compact window in Claude settings, or /autocompact.')
+          : null
+  const sizeControl = A
+    ? !A.engine.isOn
+      ? [
+          <Text key="eng-src">{L('Claude 설정', 'Claude settings')}</Text>,
+          <Text key="eng-off" color="warning">
+            {L('꺼짐', 'Off')}
+          </Text>,
+          <Button key="eng-on" label={L('켜기', 'Turn on')} variant="secondary" onPress={() => act.enableEngineAuto?.()} />,
+        ]
+      : A.engine.source === 'env'
+        ? [<Text key="eng-model">{modelTag}</Text>, <Text key="eng-env" dimColor>{L(`${fmtTokens(A.engine.window)} · 환경 변수로 고정`, `${fmtTokens(A.engine.window)} · fixed by an environment variable`)}</Text>]
+        : !A.canSet
+          ? [<Text key="eng-model">{modelTag}</Text>, <Text key="eng-val">{fmtTokens(A.engine.window)}</Text>]
+          : [
+              <Text key="eng-model">{modelTag}</Text>,
+              choiceControl(ui, 'engine-window-select', sizeOpts, String(curSize), v => act.setEngineWindow?.(v === 'auto' ? 'auto' : Number(v))),
+              A.isPending ? <Text key="eng-wait" dimColor>{L('바꾸는 중…', 'Changing…')}</Text> : null,
+            ].filter(x => x !== null)
+    : []
+  const engineRow =
+    A && where === 'settings'
+      ? row(
+          'engine-window-pick',
+          sizeName,
+          L(
+            'Claude 설정의 Auto-compact window 와 같은 값입니다. 모델마다 따로 저장되고 그 모델을 쓰는 세션에 적용됩니다. 실제로 압축이 걸리는 크기는 이 값보다 조금 앞입니다. 목록의 「자동」을 고르면 Claude 가 정한 값으로 돌아갑니다.',
+            'The same value as Auto-compact window in Claude settings. It is saved per model and applies to sessions on that model. Compaction actually starts a little before this value. Pick Auto to go back to the value Claude chooses.',
+          ),
+          sizeControl,
+          (A.engine.isOn && A.engine.source !== 'env' && A.canSet ? choiceW(sizeOpts.map(o => o.label)) : 14) + widthOf(modelTag, isTerminal) + 10,
+          [
+            dimLine('engine-window-desc', sizeState),
+            sizeFixed ? dimLine('engine-window-fixed', sizeFixed) : null,
+            A.change ? (
+              <Box key="engine-window-change" columnGap={1} alignItems="center" flexWrap="wrap">
+                <Text dimColor wrap="wrap">
+                  {engineChangeText(A.model, A.change.to, A.engine.window, false)}
+                </Text>
+                <Button key="engine-window-undo" label={L('되돌리기', 'Undo')} variant="secondary" onPress={() => act.undoEngineWindow?.()} />
+              </Box>
+            ) : null,
+          ].filter(x => x !== null),
+        )
+      : null
+  const gap = (from: number, to: number) => sz(Math.max(0, to - from))
+  const hasCtx = ctxNow !== null && ctxNow > 0
+  const stateBig = !A
+    ? ''
+    : !A.engine.isOn
+      ? L('Claude 자동 압축 꺼짐', "Claude's auto-compact is off")
+      : hasCtx
+        ? L(`자동 압축까지 ${gap(ctxNow!, A.engine.line)}`, `${gap(ctxNow!, A.engine.line)} to auto-compact`)
+        : L(`자동 압축 ${lineText}`, `Auto-compact at ${lineText}`)
+  const stateTail = !A
+    ? ''
+    : isSmallWin
+      ? L('기록 없이 압축 · 이 창에선 「먼저 기록」을 못 씀', 'compacts without saving · "Save first" is not available in this window')
+      : A.isOn
+        ? !hasCtx
+          ? L(`${frontText}부터 먼저 기록`, `saves first from ${frontText}`)
+          : ctxNow! >= A.zone.end
+            ? L('지금 멈추고 먼저 기록', 'pauses now and saves first')
+            : ctxNow! >= A.zone.start
+              ? L('이 답이 끝나면 먼저 기록', 'saves first when this answer ends')
+              : L(`${gap(ctxNow!, A.zone.start)} 뒤부터 먼저 기록`, `saves first in ${gap(ctxNow!, A.zone.start)}`)
+        : A.engine.isOn
+          ? L('기록 없이 압축', 'compacts without saving')
+          : L('알아서 압축되지 않음', 'nothing compacts on its own')
+  const stateLine =
+    A && where === 'pane' ? (
+      <Box key="auto-state" columnGap={1} alignItems="center" flexWrap="wrap">
+        {isEasy ? autoIcon(ui, surface, 'auto-state-icon', 12) : null}
+        <Text bold {...(isEasy ? { color: ACCENT } : {})}>
+          {stateBig}
+        </Text>
+        <Text dimColor wrap="wrap">
+          {`· ${stateTail}`}
+        </Text>
+      </Box>
+    ) : null
+  const winText = A ? engineSizeText(curSize === 'auto' ? 'auto' : curSize, A.engine.window) : ''
+  const windowLine =
+    A && where === 'pane' && A.engine.isOn ? (
+      <Box key="auto-window" columnGap={1} alignItems="center" flexWrap="wrap">
+        <Text bold>{sizeName}</Text>
+        <Text dimColor>{modelTag}</Text>
+        <Text>{winText}</Text>
+        <Text dimColor wrap="wrap">
+          {L(`· ${lineText}에서 Claude 가 압축 · 값은 설정 › 컴팩트에서`, `· Claude compacts at ${lineText} · change it in Settings › Compact`)}
+        </Text>
+      </Box>
+    ) : null
+  const head = A && where === 'settings' ? [engineRow, rows[0], lateLine, modeRow] : [windowLine, stateLine, rows[0], lateLine, modeRow]
   void [applyArea, appliedRow, leanNote, ctxColor, draftText, dAt]
   return (
     <Box key="cmp-timing" flexDirection="column">
-      {[rows[0], autoRow, ...rows.slice(1)].filter(r => r !== null && r !== undefined)}
+      {[...head, ...rows.slice(1)].filter(r => r !== null && r !== undefined)}
     </Box>
   )
 
@@ -1241,6 +1487,7 @@ export function drawSettingsView(
   tab: SettingsTab = 'bar',
   diag: DiagView | null = null,
   sizeErr: string | null = null,
+  auto: AutoPaneInfo | null = null,
 ) {
   const { Box, Text } = ui
   const look = phaseLook(phase, kind)
@@ -1320,7 +1567,7 @@ export function drawSettingsView(
           {L('바꾸면 모든 세션에 바로 적용됩니다.', 'Changes apply to all sessions right away.')}
         </Text>
       )}
-      {drawSettings(act, ui, s, opt, draft, rawOpen, act.toggleRaw, ctxNow, surface, cols, open, cache, previews, hasLimits, compactDraft, tab, [diagRow(act, ui, 'gen', diag, surface, { isOpen: open['desc-diag-tip-gen'] === true, onToggle: () => act.toggleFold('desc-diag-tip-gen') }), langRow, currencyRow, ...(rateRow ? [rateRow] : [])], sizeErr)}
+      {drawSettings(act, ui, s, opt, draft, rawOpen, act.toggleRaw, ctxNow, surface, cols, open, cache, previews, hasLimits, compactDraft, tab, [diagRow(act, ui, 'gen', diag, surface, { isOpen: open['desc-diag-tip-gen'] === true, onToggle: () => act.toggleFold('desc-diag-tip-gen') }), langRow, currencyRow, ...(rateRow ? [rateRow] : [])], sizeErr, auto)}
     </Box>
   )
 }

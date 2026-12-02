@@ -10,7 +10,7 @@ import type { BandPreviewExtra, SpendShown } from './ui-band'
 import { compactingBlock, decisionLine, drawAllSpend, drawCompactCard, drawEfficiency, drawFlow, drawHistory, drawNow, drawReference, drawSummary, liveBlock, tallyOf } from './ui-usage'
 import type { AllSpendLine, Perm, Tally } from './ui-usage'
 import { drawCompactTiming, updateButton } from './ui-settings'
-import type { SettingsTab } from './ui-settings'
+import type { AutoPaneActions, AutoPaneInfo, SettingsTab } from './ui-settings'
 import { answerPreview, liveSample } from './ui-answer'
 import { statusLineText } from './status-line'
 import { L } from './i18n'
@@ -184,7 +184,7 @@ export type PaneMainData = {
   g: Grid
   timingErr: string | null
   open: Record<string, boolean>
-  autoBand: { start: number; end: number } | null
+  auto: AutoPaneInfo | null
   mode: PaneMode
   allLine: AllSpendLine | null
   rateSince: Record<string, string> | null
@@ -200,7 +200,7 @@ export type PaneMainActions = {
   save: (chosen: Settings) => void
   sizeError: (msg: string | null) => void
   toggleFold: (key: string) => void
-}
+} & AutoPaneActions
 
 export function drawPaneGlance(ui: Ui, d: { u: Usage | null; sums: readonly TurnSummary[]; tally: Tally | null; nowMs: number; allLine: AllSpendLine | null }) {
   const { Box, Text } = ui
@@ -269,7 +269,7 @@ export function drawPaneMain(ui: Ui, surface: string, d: PaneMainData, act: Pane
       : phase === 'compacting'
         ? compactingBlock(ui, g, surface, d.kind)
         : null
-  const flowParts = drawFlow(ui, surface, d.flow, d.flowLoaded, d.flowNote, u, d.widthPx, d.effectsAll, act.setEffectsAll, nowMs, opt, d.flowAll, act.setFlowAll, d.flow.questions ?? [])
+  const flowParts = drawFlow(ui, surface, d.flow, d.flowLoaded, d.flowNote, u, d.widthPx, d.effectsAll, act.setEffectsAll, nowMs, opt, d.flowAll, act.setFlowAll, d.flow.questions ?? [], d.auto)
   const effEl = u && inputsNow ? drawEfficiency(ui, u, allSums, nowMs, perm ? { ...inputsNow, after: perm.tokens } : inputsNow, cols - CARD_INSET * 2) : null
   const isNarrow = narrowOf(ui) !== null
   const foldOf = (which: 'now' | 'history' | 'compact'): Fold => narrowFold(ui, `card-${which}`) ?? { isOpen: d.cardsOpen[which], onToggle: () => act.toggleCard(which) }
@@ -287,9 +287,10 @@ export function drawPaneMain(ui: Ui, surface: string, d: PaneMainData, act: Pane
     save: act.save,
     sizeError: act.sizeError,
     toggle: act.toggleFold,
+    setAuto: act.setAuto,
   }
   const timingEl = (mode: 'simple' | 'detail') =>
-    drawCompactTiming(timingAct, ui, sPane, opt, u?.contextTokens ?? null, surface, cols - CARD_INSET, { ttl: ttlOf(u), measured: u?.cacheTtlMeasured === true, config: null }, mode, d.timingErr, d.open, d.autoBand, true)
+    drawCompactTiming(timingAct, ui, sPane, opt, u?.contextTokens ?? null, surface, cols - CARD_INSET, { ttl: ttlOf(u), measured: u?.cacheTtlMeasured === true, config: null }, mode, d.timingErr, d.open, d.auto, 'pane')
   const allEl = drawAllSpend(ui, d.allLine)
   const refEl = d.mode === 'simple' ? null : drawReference(ui, u, allSums.length > 0 ? allSums[allSums.length - 1]! : null, nowMs, d.rateSince)
   const narrowCard = (key: 'ref' | 'all', title: string, hint: string | null, el: unknown) => {

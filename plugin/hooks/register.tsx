@@ -59,6 +59,7 @@ import {
   setCurrency,
   setKrwRate,
   fxFrom,
+  LITTLE_SHRINK,
   parseFx,
   needsFx,
   localDayOf,
@@ -68,10 +69,11 @@ import {
   ttlOf,
   guessTtl,
   cacheRankOf,
+  modelName,
 } from './cost'
 import type { CompactCalib, CompactMix, RetroCompacts, SpendDays } from './cost'
 import { ARRIVE_SETTLE_MS, clearArrival, drawingBar, endFlash, FLASH_STEP_MS, markArrival, noteRank, stepFlash, takeArrival } from './flash'
-import { autoRangeOf, BAND_PARTS, isSlim, parseSlim, slimCustom, spendOf, PARTS, setPart, parsePartKey, parsePartLevel, partName, levelName, slimViewOf, bandModeName, bandPartName, bandShowMode, bandShowOf, bandStateText, chooseScreen, editView, hiddenNote, isViewPart, HIDDEN_NOTE_MS, parseScreen, screenName, setFolded, viewOf, paneAutoUse, paneSyncUse, revealLabel, revealName, setBandShow, chooseTidy, isAutoWord, parseOnOff, DEFAULT_SETTINGS, normalizeSettings, NEW_INSTALL_SCREEN, UPDATE_SCREEN, paneModeName, paneModeOf, parseBandMode, parseBandPart, parseMinutes, parseTokens, setBandPart, setCompactAt, setFollow, setRange, setTidyCustom, thresholdsOf, tidyStyles, tidyBody, usesCustom, setCompactCustom, setContextWindow, setEngineAuto } from './settings'
+import { BAND_PARTS, isSlim, parseSlim, slimCustom, spendOf, PARTS, setPart, parsePartKey, parsePartLevel, partName, levelName, slimViewOf, bandModeName, bandPartName, bandShowMode, bandShowOf, bandStateText, chooseScreen, editView, hiddenNote, isViewPart, HIDDEN_NOTE_MS, parseScreen, screenName, setFolded, viewOf, paneAutoUse, paneSyncUse, revealLabel, revealName, setBandShow, chooseTidy, isAutoWord, parseOnOff, DEFAULT_SETTINGS, normalizeSettings, NEW_INSTALL_SCREEN, UPDATE_SCREEN, paneModeName, paneModeOf, parseBandMode, parseBandPart, parseMinutes, parseTokens, setBandPart, setCompactAt, setFollow, setRange, setTidyCustom, thresholdsOf, tidyStyles, tidyBody, usesCustom, setCompactCustom, setContextWindow, setEngineAuto, autoZone, engineAutoNow, engineWindows } from './settings'
 import {
   baseOfCategories,
   fitsBelow,
@@ -89,10 +91,11 @@ import { afterGuess, afterInNowTokens, compactJustMeasured, compactSince, compac
 import type { AdvisorCall, Boundary, CompactResultLike } from './flow'
 import type { CostScan, FixedStored, Flow, FlowRecord } from './flow'
 import type { Tokens } from './cost'
-import { APP_MIN_USD, agentPart, agentSum, attachHead, continuedName, ctxNumText, effortSplit, PLUGIN_SENT, promptHead, stepLabel, paneTitle } from './text'
+import { APP_MIN_USD, agentPart, agentSum, attachHead, continuedName, ctxNumText, setPctWindow, effortSplit, PLUGIN_SENT, promptHead, stepLabel, paneTitle } from './text'
 import type { AttachCounts } from './text'
 import { kindDirect, kindTidy, compactKindOf, markGo, tidyPrompt, compactKeep, directKeep, tidyVerdict, autoTurnOf, autoSavePrompt, autoContinuePrompt, autoCompactKeep, kindAuto, kindAutoSave, isAutoSaveKind, kindClearSave, isClearSaveKind, isClearSavePrompt, clearSavePrompt, clearVerdict, markClearGo } from './tidy'
-import { autoChipText, autoDraftNote, autoFromStore, autoKey, autoLossOf, autoNoteText, autoRangeText, autoStep, autoToggleNote, freshAuto, isAutoActive } from './auto'
+import { autoBarTip, autoChipText, autoDraftNote, autoFromStore, autoKey, autoLossOf, autoNoteText, autoStep, autoToggleNote, engineChangeText, freshAuto, isAutoActive, lineLeft } from './auto'
+import type { EngineChange } from './auto'
 import type { AutoAction, AutoEvent, AutoFacts, AutoMachine } from './auto'
 import { drawAutoNote } from './ui-auto'
 import { CH_PX, oldEngineNote, questionScope, setGaugeShape, setMotion, row, gridOf, CARD_INSET, SVG_MAX_PX, withNarrow } from './ui-common'
@@ -115,7 +118,8 @@ import { setSurface } from './glyph'
 import { foldsInBand, isVscodeSession, paneIsCondensed, paneYieldsToCard, slimInBand, vscodeBarLook } from './vscode'
 import type { Lang } from './i18n'
 import { changeRange, changelogItems, changelogVersionsBetween, engineBelow, installedFrom, marketVersionOf, MIN_ENGINE, pluginDataId, syncedFrom, versionGt } from './paths'
-import type { SettingsActions, SettingsTab } from './ui-settings'
+import type { AutoPaneActions, AutoPaneInfo, SettingsActions, SettingsTab } from './ui-settings'
+import type { AutoZone } from './settings'
 import { advisorCallsOf, advisorModelSum, agentRunFromText, cellScopeOf, fillAdvisorModels, foldOlder, nextEffortOutput, nextQuestionCells, nextSwitches, NO_OLDER, olderFromRebuilt, olderOf, parseTurnsFile, parseTurnsOlder, serializeTurns, TURNS_KEEP, trimDetails, turnsFromRecords, withAdvisorModelsUpTo, withAdvisorStep, withAgentStep, withAppStep, withCellScopes } from './turns'
 import { AFTER_KEY, FIXED_KEY, SHARED_KEY, AGENT_LIST_TRIES, AGENT_QUIET_MS, APPLY_TOTAL_MS, APP_FIX_MS, CARDS_OPEN_DEFAULT, CHECK_TOTAL_MS, CTX_RANK, DIAG_CLOSED, GAUGE_NOTE_KEY, GAUGE_NOTE_MS, GAUGE_SHRINK_MS, KEPT_KEY, LEDGER_COMPACTS_MAX, LIMITS_FILE, MIX_KEY, OLD_DEFAULT_RANGE, OUTPUT_KEY, PANE, PANE_AUTO_KEEP, PANE_AUTO_KEY, PANE_EVENT_KEY, PANE_MODE_KEY, PER_Q_MIN, PER_Q_WINDOW, READ_LIMIT, SAVE_KEEP, SEEN_VERSION_KEY, SETTINGS_OPEN_DEFAULT, SPEND_RETRY_MS, SUMMARY_KEY, UPDATE_GRACE_MS, UPDATE_IDLE, URGENCY_RANK, agentInfo, freshestLimits, listedAgents, paneLog, parseSharedLimits, sessRankOf, spendColors } from './state'
 import type { PaneEvent, Urgency } from './state'
@@ -1112,7 +1116,23 @@ async function storedCount($: EngineInterface, key: string): Promise<number | nu
   }
 }
 
-async function refreshUsage($: EngineInterface, opts: { categories: boolean; pushHistory: boolean }): Promise<void> {
+function applyEngineLine($: EngineInterface, b: { autoCompactThreshold?: number; isAutoCompactEnabled?: boolean; rawMaxTokens?: number; autocompactSource?: string } | undefined): void {
+  if (!b) return
+  const isChanged = setEngineAuto(b.autoCompactThreshold, b.isAutoCompactEnabled, b.rawMaxTokens, b.autocompactSource)
+  const e = engineAutoNow()
+  setPctWindow(e.isKnown && e.isOn ? e.window : null)
+  if (isChanged) $.ui.invalidate('ui.render')
+}
+
+async function readEngineLine($: EngineInterface): Promise<void> {
+  try {
+    applyEngineLine($, (await $.session.usage({ breakdown: 'summary' })).context.breakdown)
+  } catch (err) {
+    log($, `engine line read failed — ${String(err)}`)
+  }
+}
+
+async function refreshUsage($: EngineInterface, opts: { categories: boolean; pushHistory: boolean; line?: boolean }): Promise<void> {
   setContextWindow((await read($, usage))?.window)
   try {
     await refreshUsageInner($, opts)
@@ -1122,9 +1142,9 @@ async function refreshUsage($: EngineInterface, opts: { categories: boolean; pus
   }
 }
 
-async function refreshUsageInner($: EngineInterface, opts: { categories: boolean; pushHistory: boolean }): Promise<void> {
+async function refreshUsageInner($: EngineInterface, opts: { categories: boolean; pushHistory: boolean; line?: boolean }): Promise<void> {
   try {
-    const measured = await $.session.usage(opts.categories ? { breakdown: 'summary' } : undefined)
+    const measured = await $.session.usage(opts.categories || opts.line ? { breakdown: 'summary' } : undefined)
     await catchMissedCompact($, measured.context.tokens, measured.startedAt).catch(err => log($, `missed compact check failed — ${String(err)}`))
     const prev = await read($, usage)
     const flow = await readFlow($)
@@ -1146,7 +1166,7 @@ async function refreshUsageInner($: EngineInterface, opts: { categories: boolean
             : (lastCtx ?? engineTokens)
     const window = measured.context.window
     const percent = window > 0 ? (tokens / window) * 100 : (measured.context.percent ?? null)
-    if (opts.categories && measured.context.breakdown) setEngineAuto(measured.context.breakdown.autoCompactThreshold, measured.context.breakdown.isAutoCompactEnabled)
+    applyEngineLine($, measured.context.breakdown)
     const categories = opts.categories
       ? (measured.context.breakdown?.categories ?? [])
           .filter(c => !c.isDeferred && c.kind !== 'deferred' && c.tokens > 0)
@@ -1395,10 +1415,7 @@ async function loadSettings($: EngineInterface): Promise<void> {
   } catch {
     raw = undefined
   }
-  let norm = normalizeSettings(raw)
-  if (typeof raw === 'object' && raw !== null && typeof (raw as Partial<Settings>).autoStart !== 'number') {
-    await $.store.set(SETTINGS_KEY, { ...raw, autoStart: norm.autoStart, autoEnd: norm.autoEnd }).catch(() => {})
-  }
+  const norm = normalizeSettings(raw)
   const text = JSON.stringify(norm)
   if (text === appliedSettings) return
   appliedSettings = text
@@ -1544,9 +1561,6 @@ async function ensureFx($: EngineInterface): Promise<void> {
 async function saveSettings($: EngineInterface, next: Settings): Promise<void> {
   const prev = await currentSettings($)
   if (prev.screen !== next.screen) await $.store.set(PANE_MODE_KEY, null).catch(() => {})
-  if (next.autoStart !== prev.autoStart || next.autoEnd !== prev.autoEnd) await setAuto($, a => ({ ...a, range: { start: next.autoStart, end: next.autoEnd } }))
-  const kept = normalizeSettings(await $.store.get(SETTINGS_KEY).catch(() => undefined))
-  next = { ...next, autoStart: kept.autoStart, autoEnd: kept.autoEnd }
   await $.store.set(SETTINGS_KEY, next)
   await loadSettings($)
   await syncStatusLine($)
@@ -1578,9 +1592,7 @@ async function spendShownOf($: EngineInterface, s: Settings): Promise<SpendShown
 }
 
 async function currentSettings($: EngineInterface): Promise<Settings> {
-  const s = (await read($, settings)) ?? DEFAULT_SETTINGS
-  const r = autoRangeOf(await read($, auto))
-  return r.start === s.autoStart && r.end === s.autoEnd ? s : { ...s, autoStart: r.start, autoEnd: r.end }
+  return (await read($, settings)) ?? DEFAULT_SETTINGS
 }
 
 let statusShown: string | undefined
@@ -1621,7 +1633,13 @@ async function followModel($: EngineInterface): Promise<void> {
   if (model === u.model && (u.switchedFrom ?? null) === switchedFrom) return
   const sharedTokens = sharedFor({ shared: await read($, flowShared) }, model, await storedShared($))
   await update($, usage, prev => (prev ? { ...prev, model, switchedFrom, sharedTokens } : prev))
-  if (model !== u.model) await applyThresholds($)
+  if (model !== u.model) {
+    await applyThresholds($)
+    setEngineAuto(undefined, undefined)
+    setPctWindow(null)
+    engineChange = null
+    await readEngineLine($)
+  }
   $.ui.invalidate('ui.render')
 }
 
@@ -2410,7 +2428,7 @@ async function compactNow($: EngineInterface, args = '', kind?: string): Promise
     if (ownCompactKind === ownKind) ownCompactKind = null
     await update($, compactPhase, () => 'idle')
   }
-  await refreshUsage($, { categories: false, pushHistory: false }).catch(() => {})
+  await refreshUsage($, { categories: false, pushHistory: false, line: true }).catch(() => {})
   if (isDone) await confirmOwnCompact($, startMs, countBefore).catch(err => log($, `own compact check failed — ${String(err)}`))
   return isDone
 }
@@ -2532,6 +2550,92 @@ async function loadAuto($: EngineInterface): Promise<void> {
 }
 
 
+async function isSmallWindow($: EngineInterface, z: AutoZone): Promise<boolean> {
+  const opt = await read($, optimal)
+  const after = opt?.inputs?.after ?? null
+  if (after === null || opt?.src.after === 'guess' || !engineAutoNow().isKnown) return false
+  return z.start < after * LITTLE_SHRINK
+}
+
+async function zoneNow($: EngineInterface): Promise<AutoZone> {
+  const z = autoZone()
+  return z
+}
+
+let engineChange: EngineChange | null = null
+let enginePending = false
+let canSetWindow = true
+
+async function autoInfoOf($: EngineInterface): Promise<AutoPaneInfo> {
+  const z = await zoneNow($)
+  const model = (await read($, usage))?.model ?? ((await $.session.model().catch(() => '')) || '')
+  return {
+    isOn: isAutoActive(await read($, auto)),
+    zone: { start: z.start, end: z.end },
+    isSmall: await isSmallWindow($, z),
+    margin: z.margin,
+    engine: engineAutoNow(),
+    model: model ? modelName(model) : L('이 모델', 'this model'),
+    windows: engineWindows(),
+    canSet: canSetWindow,
+    isPending: enginePending,
+    change: engineChange !== null && engineChange.model === model ? engineChange : null,
+  }
+}
+
+async function setEngineWindow($: EngineInterface, value: number | 'auto', isUndo = false): Promise<void> {
+  const before = engineAutoNow()
+  if (enginePending || before.source === 'env' || !before.isOn) return
+  const from: number | 'auto' = before.source === 'settings' ? before.window : 'auto'
+  if (from === value) return
+  const model = (await read($, usage))?.model ?? ((await $.session.model().catch(() => '')) || '')
+  const name = model ? modelName(model) : L('이 모델', 'this model')
+  enginePending = true
+  $.ui.invalidate('ui.render')
+  if ((await read($, live)) !== null) $.ui.toast(L('답이 끝나면 자동 압축 크기를 바꿉니다', 'The auto-compact size changes when this answer ends'))
+  let reply = ''
+  let isRun = true
+  try {
+    const out = await $.command.run({ command: 'autocompact', args: value === 'auto' ? 'auto' : String(value) })
+    reply = typeof out?.text === 'string' ? out.text : ''
+  } catch (err) {
+    isRun = false
+    canSetWindow = false
+    log($, `autocompact command failed — ${String(err)}`)
+  } finally {
+    enginePending = false
+  }
+  await readEngineLine($)
+  const after = engineAutoNow()
+  const isSet = isRun && (value === 'auto' ? after.source !== 'settings' : after.source === 'settings' && after.window === value)
+  if (isSet) {
+    engineChange = isUndo ? null : { model, from, to: value }
+    $.ui.toast(engineChangeText(name, value, after.window, isUndo))
+  } else if (isRun) {
+    $.ui.toast(L(`자동 압축 크기를 바꾸지 못했습니다${reply ? ` · ${reply}` : ''}`, `Could not change the auto-compact size${reply ? ` · ${reply}` : ''}`), { timeoutMs: 8000 })
+  } else {
+    $.ui.toast(L('여기서는 자동 압축 크기를 바꾸지 못했습니다. Claude 설정의 Auto-compact window 또는 /autocompact 로 바꿉니다', 'Could not change the auto-compact size from here. Use Auto-compact window in Claude settings, or /autocompact'), { timeoutMs: 8000 })
+  }
+  await applyThresholds($)
+  $.ui.invalidate('ui.render')
+}
+
+async function enableEngineAuto($: EngineInterface): Promise<void> {
+  try {
+    const out = await $.config.set({ key: 'autoCompact', value: true })
+    if (out.deny !== undefined) $.ui.toast(L(`자동 압축을 켜지 못했습니다 · ${out.deny}`, `Could not turn auto-compact on · ${out.deny}`), { timeoutMs: 8000 })
+  } catch (err) {
+    log($, `autoCompact set failed — ${String(err)}`)
+    $.ui.toast(L('여기서는 자동 압축을 켜지 못했습니다. Claude 설정의 Auto-compact 에서 켭니다', 'Could not turn auto-compact on from here. Turn on Auto-compact in Claude settings'), { timeoutMs: 8000 })
+  }
+  for (const ms of [500, 1500]) $.clock.after(ms, () => void readEngineLine($))
+}
+
+async function setAutoOn($: EngineInterface, isOn: boolean): Promise<void> {
+  if (isAutoActive(await read($, auto)) === isOn) return
+  await autoEvent($, { type: 'toggle' })
+}
+
 async function autoEvent($: EngineInterface, ev: AutoEvent, turnNow: LiveTurn | null = null): Promise<void> {
   const a = await autoNow($)
   const m: AutoMachine = { auto: a, otherAt, compacting: autoCompacting, saveTurn: autoSaveTurn }
@@ -2540,15 +2644,16 @@ async function autoEvent($: EngineInterface, ev: AutoEvent, turnNow: LiveTurn | 
 
 async function autoFacts($: EngineInterface, a: AutoState): Promise<AutoFacts> {
   const nowMs = await $.clock.now()
-  const s = await currentSettings($)
+  const z = await zoneNow($)
   const u = await read($, usage)
   const est = u ? estimateFor(u, nowMs) : null
   const chainAt = a.chain?.atMs
   return {
     nowMs,
     ctx: u ? u.contextTokens : null,
-    autoStart: s.autoStart,
-    autoEnd: s.autoEnd,
+    autoStart: z.start,
+    autoEnd: z.end,
+    isSmall: await isSmallWindow($, z),
     phase: await logicPhase($),
     loss: u ? autoLossOf(u, (await read($, optimal))?.inputs ?? null, await read($, turnSummaries), nowMs) : null,
     cold: est?.kind === 'cold' ? (est.reason === 'model' ? 'model' : 'cold') : null,
@@ -2581,7 +2686,7 @@ async function runAuto($: EngineInterface, actions: readonly AutoAction[], turnN
         break
       case 'toast':
         if (x.note === 'toggle' && (await isVscodeSession($))) break
-        $.ui.toast(x.note === 'toggle' ? autoToggleNote(x.isOn === true, await currentSettings($), (await read($, usage))?.window) : autoDraftNote(x.note))
+        $.ui.toast(x.note === 'toggle' ? autoToggleNote(x.isOn === true, await zoneNow($), await currentSettings($), (await read($, usage))?.window) : autoDraftNote(x.note))
         break
       case 'after': {
         const ev = x.ev
@@ -2650,7 +2755,7 @@ async function hasDraft($: EngineInterface): Promise<boolean> {
 }
 
 async function autoSave($: EngineInterface, path: 'end' | 'mid'): Promise<void> {
-  const s = await currentSettings($)
+  const z = await zoneNow($)
   const u = await read($, usage)
   const at = await $.clock.now()
   await setAuto($, a => ({ ...a, chain: { path, stage: 'saving', atMs: at, turnId: null, before: u?.contextTokens ?? 0 } }))
@@ -2659,7 +2764,7 @@ async function autoSave($: EngineInterface, path: 'end' | 'mid'): Promise<void> 
   await update($, compactKind, () => kindAutoSave())
   await update($, compactPhase, () => 'tidying')
   try {
-    await $.prompt.submit({ text: autoSavePrompt(path, fmtTokens(path === 'mid' ? s.autoEnd : s.autoStart)) })
+    await $.prompt.submit({ text: autoSavePrompt(path, fmtTokens(path === 'mid' ? z.end : z.start)) })
   } catch (err) {
     log($, `auto save failed — ${String(err)}`)
     await autoEnd($)
@@ -3033,14 +3138,26 @@ async function autoChip($: EngineInterface, ui: Ui, s: Settings, surface: string
   const a = await read($, auto)
   if (!a?.on) return null
   const u = await read($, usage)
-  const text = autoChipText(a, s, u?.contextTokens ?? null, u?.window)
+  const zChip = await zoneNow($)
+  const text = autoChipText(a, zChip, s, u?.contextTokens ?? null, u?.window, await isSmallWindow($, zChip))
   return <ui.Button key="auto-chip" label={surface === 'terminal' ? text : `🔄 ${text}`} variant="secondary" {...(a.stop ? { dimColor: true } : {})} onPress={() => void barActs($).toggleAuto!()} />
 }
 
 async function autoBarOf($: EngineInterface, s: Settings, u: Usage | null): Promise<NonNullable<BarData['auto']>> {
   const a = await read($, auto)
-  const range = autoRangeText(s, u?.window)
-  return { isOn: isAutoActive(a), label: autoChipText(a, s, u?.contextTokens ?? null, u?.window), tip: L(`이지 오토 구간 ${range}`, `Easy Auto range ${range}`) }
+  const z = await zoneNow($)
+  const isOn = isAutoActive(a)
+  const isSmall = await isSmallWindow($, z)
+  const eng = engineAutoNow()
+  const near = lineLeft(eng, z, u?.contextTokens ?? null)
+  return {
+    isOn,
+    label: autoChipText(a, z, s, u?.contextTokens ?? null, u?.window, isSmall),
+    tip: autoBarTip(isOn, z, eng, s, u?.window, { ctx: u?.contextTokens ?? null, isSmall }),
+    left: near?.left ?? null,
+    isNear: near?.isNear === true,
+    isSoon: near?.isNear === true && (!isOn || isSmall),
+  }
 }
 
 async function barDataOf($: EngineInterface, sNow: Settings, isWorking: boolean, surface: string): Promise<BarData> {
@@ -3084,7 +3201,7 @@ async function autoNoteOf($: EngineInterface, ui: Ui, s: Settings) {
   const note = (await read($, auto))?.note ?? null
   if (note === null) return null
   const isStop = note === 'stuck' || note === 'again'
-  return drawAutoNote(ui, autoNoteText(note, s, (await read($, usage))?.window), {
+  return drawAutoNote(ui, autoNoteText(note, await zoneNow($), s, (await read($, usage))?.window), {
     resume: isStop ? () => void autoEvent($, { type: 'toggle' }) : null,
     dismiss: () => void setAuto($, a => ({ ...a, note: null })),
   })
@@ -3142,6 +3259,16 @@ function settingsActs($: EngineInterface): SettingsActions {
       timingErr = msg
       $.ui.invalidate('ui.render')
     },
+    ...autoPaneActs($),
+  }
+}
+
+function autoPaneActs($: EngineInterface): AutoPaneActions {
+  return {
+    setAuto: isOn => void setAutoOn($, isOn),
+    setEngineWindow: value => void setEngineWindow($, value),
+    undoEngineWindow: () => void (engineChange ? setEngineWindow($, engineChange.from, true) : Promise.resolve()),
+    enableEngineAuto: () => void enableEngineAuto($),
   }
 }
 
@@ -3159,6 +3286,7 @@ function paneMainActs($: EngineInterface): PaneMainActions {
       $.ui.invalidate('ui.render')
     },
     toggleFold: key => void toggleFold($, key),
+    ...autoPaneActs($),
   }
 }
 
@@ -3231,7 +3359,7 @@ export const register: Register = on => {
     await healCompacting($, 'the plugin loaded').catch(() => {})
     await checkEngine($)
     gaugeNote = await prepareGaugeNote($).catch(() => false as const)
-    await refreshUsage($, { categories: false, pushHistory: false })
+    await refreshUsage($, { categories: false, pushHistory: false, line: true })
     await loadSettings($)
     await loadAuto($).catch(() => {})
     await syncStatusLine($).catch(() => {})
@@ -3262,6 +3390,7 @@ export const register: Register = on => {
     })
     $.clock.every(60000, () => {
       $.ui.invalidate('ui.render')
+      if (mainTurn === null) void readEngineLine($)
       void refreshSpend($, 300_000).catch(() => {})
       void ensureFx($).catch(() => {})
     })
@@ -3325,7 +3454,7 @@ export const register: Register = on => {
       await refreshTtl($)
       await update($, ttlConfig, () => null)
     }
-    await refreshUsage($, { categories: false, pushHistory: isMain })
+    await refreshUsage($, { categories: false, pushHistory: isMain, line: isMain })
     const turnNow = isMain ? await read($, live) : null
     if (isMain) {
       const mark = turnMark
@@ -3580,7 +3709,7 @@ export const register: Register = on => {
         await recordCompaction($, e.trigger, result, 'hook', mark)
         await noteCompact($, `compact (${e.trigger}) — the session.compact hook saw it`)
       }
-      await refreshUsage($, { categories: false, pushHistory: false })
+      await refreshUsage($, { categories: false, pushHistory: false, line: isMine })
       return result
     } finally {
       if (isMine) {
@@ -3752,6 +3881,7 @@ export const register: Register = on => {
         setTab,
         await diagViewOf($, 'gen'),
         timingErr,
+        setTab === 'compact' ? await autoInfoOf($) : null,
       )
     } else {
       const nowTurn = await read($, live)
@@ -3769,7 +3899,7 @@ export const register: Register = on => {
       const expanded = await read($, expandedTurn)
       const historyAllNow = await read($, historyAll)
       const openNow = await read($, settingsOpen)
-      const autoBand = isAutoActive(await read($, auto)) ? { start: sNowPane.autoStart, end: sNowPane.autoEnd } : null
+      const autoInfo = await autoInfoOf($)
       const shownMode = await paneModeNow($)
       const allLine = await allSpendOf($, sNowPane, shownMode)
       if (allLine?.state === 'measuring') void refreshSpend($, 5_000, true).catch(() => {})
@@ -3777,7 +3907,7 @@ export const register: Register = on => {
       body = drawPaneMain(
         ui,
         e.surface,
-        { u, sums: allSums, nowMs, now: nowTurn, phase, kind, detail: qDetail, tally, fullIds, flow: flowNow, flowLoaded: flowLoadedNow, flowNote: flowNoteNow, widthPx, effectsAll: effectsAllNow, flowAll: flowAllNow, opt, inputs: inputsNow, perm, cardsOpen: open, expanded, historyAll: historyAllNow, s: sNowPane, cols, g, timingErr, open: openNow, autoBand, mode: shownMode, allLine, rateSince },
+        { u, sums: allSums, nowMs, now: nowTurn, phase, kind, detail: qDetail, tally, fullIds, flow: flowNow, flowLoaded: flowLoadedNow, flowNote: flowNoteNow, widthPx, effectsAll: effectsAllNow, flowAll: flowAllNow, opt, inputs: inputsNow, perm, cardsOpen: open, expanded, historyAll: historyAllNow, s: sNowPane, cols, g, timingErr, open: openNow, auto: autoInfo, mode: shownMode, allLine, rateSince },
         paneMainActs($),
       )
     }

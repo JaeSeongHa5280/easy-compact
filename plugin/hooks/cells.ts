@@ -1,6 +1,7 @@
 import type { CtxPoint } from '../types'
 import { fmtTokens, LEVEL_HEX, levelOf, thresholds } from './cost'
-import { COMPACT_HEX, MODEL_HEX } from './flow'
+import { COMPACT_HEX, MODEL_HEX, timingTop } from './flow'
+import type { TimingExtra } from './flow'
 
 const DEFAULT_COLOR = 0x01000000
 const RULE = 0x9aa0a8
@@ -151,11 +152,14 @@ export function barCells(
   return g
 }
 
-export function timingCells(ctx: number, warn: number, cut: number, hex: string, columns: number): CellGrid {
-  const top = Math.max(cut * 1.25, ctx * 1.04)
+export function timingCells(ctx: number, warn: number, cut: number, hex: string, columns: number, extra: TimingExtra | null = null): CellGrid {
+  const top = timingTop(ctx, cut, extra)
   const pct = (v: number) => (v / top) * 100
+  const lineAt = extra?.line?.at ?? null
   return barCells(pct(ctx), [], hex, columns, [
-    { percent: pct(warn), hex: LEVEL_HEX.warn },
-    { percent: pct(cut), hex: LEVEL_HEX.cut },
+    ...(lineAt === null || warn < lineAt ? [{ percent: pct(warn), hex: LEVEL_HEX.warn }] : []),
+    ...(lineAt === null || cut < lineAt ? [{ percent: pct(cut), hex: LEVEL_HEX.cut }] : []),
+    ...(extra?.zone ? [{ percent: pct(extra.zone.start), hex: '#4c9be8' }, { percent: pct(extra.zone.end), hex: '#4c9be8' }] : []),
+    ...(lineAt !== null ? [{ percent: pct(lineAt), hex: '#9aa0a8' }] : []),
   ])
 }

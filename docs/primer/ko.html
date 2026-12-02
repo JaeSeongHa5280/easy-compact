@@ -884,7 +884,7 @@ ol.lplist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;
 <section id="s5">
   <h2>3.3 긴 세션</h2>
   <p class="lead">세션을 끌고 가며 질문 하나의 값이 어떻게 변하는지, 컴팩트하면 얼마나 줄어드는지 봅니다.
-  <small>컴팩트는 지금까지의 대화를 요약 하나로 줄이는 일입니다. 직접 <code>/compact</code> 로 하거나 컨텍스트가 약 96.7만 토큰에 닿으면 Claude Code 가 스스로 합니다(자동 컴팩트)<a class="cite" href="#ref-5">[5]</a>.</small></p>
+  <small>컴팩트는 지금까지의 대화를 요약 하나로 줄이는 일입니다. 직접 <code>/compact</code> 로 하거나 컨텍스트가 정해진 크기에 닿으면 Claude Code 가 스스로 합니다(자동 컴팩트 — 100만 창을 다 쓰면 약 96.7만, Claude Code 2.1.334 부터 기본값은 대부분의 모델에서 40만 부근)<a class="cite" href="#ref-5">[5]</a>.</small></p>
   <figure id="fig5">
     <div class="fhead"><span class="tag">그림 6</span><span class="how">모델 · 생각 깊이 · 컴팩트 시점(컨텍스트가 이 양이 되면 컴팩트)을 고르고 <b>「세션 진행 ▶」</b>을 누르면 질문 60개 동안 쌓이는 값을 컴팩트 없이 할 때와 견줍니다.</span></div>
     <div class="row"><span class="lbl">모델</span><div class="seg" id="f5-model"><button data-v="opus" aria-pressed="true">Opus 5.5</button><button data-v="sonnet">Sonnet 5.5</button><button data-v="haiku">Haiku 5.5</button><button data-v="fable">Fable 5.1</button></div></div>
@@ -948,7 +948,7 @@ ol.lplist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;
 <section class="habit" id="h2">
   <div class="hn">습관 2</div><h2>컴팩트를 자동 컴팩트까지 미룬다</h2>
   <div class="hg">
-    <div class="hc why"><b>비용이 느는 까닭</b><p>자동 컴팩트는 컨텍스트가 약 96.7만 토큰에 닿으면 Claude Code 가 스스로 하는 컴팩트입니다<a class="cite" href="#ref-5">[5]</a>. 그때까지 미루면 질문마다 큰 컨텍스트를 읽는 값이 쌓입니다. 글쓴이가 개발 열흘 동안 실제로 컴팩트한 때의 컨텍스트 양은 가운데 값이 65만이었습니다<a class="cite" href="#ref-m4">[M4]</a>. 그림 8 의 셈으로는 65만에서 할 때 질문 60개 총액이 가장 싼 자리(약 23만)의 약 1.3배입니다.</p><button class="btn" type="button" data-go="fig6">그림 8 에서 보기 →</button></div>
+    <div class="hc why"><b>비용이 느는 까닭</b><p>자동 컴팩트는 컨텍스트가 정해진 크기에 닿으면 Claude Code 가 스스로 하는 컴팩트입니다. 100만 창을 다 쓰면 약 96.7만 토큰이고, Claude Code 2.1.334 부터 기본값은 대부분의 모델에서 40만 부근입니다(설정의 Auto-compact window 나 <code>/autocompact</code> 로 바꿉니다). 아래 그림은 100만 창을 다 쓰는 경우입니다<a class="cite" href="#ref-5">[5]</a>. 그때까지 미루면 질문마다 큰 컨텍스트를 읽는 값이 쌓입니다. 글쓴이가 개발 열흘 동안 실제로 컴팩트한 때의 컨텍스트 양은 가운데 값이 65만이었습니다<a class="cite" href="#ref-m4">[M4]</a>. 그림 8 의 셈으로는 65만에서 할 때 질문 60개 총액이 가장 싼 자리(약 23만)의 약 1.3배입니다.</p><button class="btn" type="button" data-go="fig6">그림 8 에서 보기 →</button></div>
     <div class="hc fix"><b>직접 고치는 법</b><p>기능 하나를 끝냈을 때처럼 일이 끊기는 곳에서 직접 <code>/compact</code> 를 입력합니다<a class="cite" href="#ref-1">[1]</a>. 컨텍스트가 20만~25만쯤이면 비용으로도 가장 싼 때입니다(그림 8).</p></div>
   </div>
 </section>

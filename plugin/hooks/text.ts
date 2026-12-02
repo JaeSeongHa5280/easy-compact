@@ -339,14 +339,26 @@ export function limitName(kind: string): string {
 
 export type CtxUnit = 'size' | 'pct' | 'both'
 
-export function ctxNumText(tokens: number, window: number | null | undefined, unit: CtxUnit): string {
+let pctWindow: number | null = null
+
+export function setPctWindow(w: number | null | undefined): void {
+  pctWindow = typeof w === 'number' && Number.isFinite(w) && w > 0 ? w : null
+}
+
+export function shownWindow<T extends number | null | undefined>(window: T): T | number {
+  return typeof window === 'number' && window > 0 && pctWindow !== null ? Math.min(window, pctWindow) : window
+}
+
+export function ctxNumText(tokens: number, modelWindow: number | null | undefined, unit: CtxUnit): string {
+  const window = shownWindow(modelWindow)
   const pct = window && window > 0 ? `${Math.round((tokens / window) * 100)}%` : null
   if (unit === 'pct' && pct) return pct
   if (unit === 'both' && pct) return `${fmtTokens(tokens)}(${pct})`
   return fmtTokens(tokens)
 }
 
-export function rangeNumText(t: { isRange?: boolean; ctxWarn: number; ctxCut: number }, window: number | null | undefined, unit: CtxUnit): string {
+export function rangeNumText(t: { isRange?: boolean; ctxWarn: number; ctxCut: number }, modelWindow: number | null | undefined, unit: CtxUnit): string {
+  const window = shownWindow(modelWindow)
   const sizes = t.isRange ? `${fmtTokens(t.ctxWarn)}~${fmtTokens(t.ctxCut)}` : fmtTokens(t.ctxCut)
   if (!window || !(window > 0) || unit === 'size') return sizes
   const pct = (n: number) => Math.round((n / window) * 100)
@@ -354,7 +366,8 @@ export function rangeNumText(t: { isRange?: boolean; ctxWarn: number; ctxCut: nu
   return unit === 'pct' ? pcts : `${sizes}(${pcts})`
 }
 
-export function bandNumText(a: number, b: number, window: number | null | undefined, unit: CtxUnit): string {
+export function bandNumText(a: number, b: number, modelWindow: number | null | undefined, unit: CtxUnit): string {
+  const window = shownWindow(modelWindow)
   const sizes = `${fmtTokens(a)} ~ ${fmtTokens(b)}`
   if (!window || !(window > 0) || unit === 'size') return sizes
   const pct = (n: number) => Math.round((n / window) * 100)

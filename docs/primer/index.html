@@ -884,7 +884,7 @@ ol.lplist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;
 <section id="s5">
   <h2>3.3 Long sessions</h2>
   <p class="lead">See how the cost per question changes as a session goes on, and how much compacting brings it down.
-  <small>Compacting shrinks the conversation so far into a single summary. You can run it yourself with <code>/compact</code>, or Claude Code does it on its own when the context reaches about 967K tokens (auto-compact)<a class="cite" href="#ref-5">[5]</a>.</small></p>
+  <small>Compacting shrinks the conversation so far into a single summary. You can run it yourself with <code>/compact</code>, or Claude Code does it on its own when the context reaches a set size (auto-compact — about 967K with the full 1M window; since Claude Code 2.1.334 the default is around 400K for most models)<a class="cite" href="#ref-5">[5]</a>.</small></p>
   <figure id="fig5">
     <div class="fhead"><span class="tag">Figure 6</span><span class="how">Pick the model, effort and compact point (compact when the context reaches this size), then click <b>“Run session ▶”</b> to compare the cost that builds up over 60 questions with the cost of never compacting.</span></div>
     <div class="row"><span class="lbl">Model</span><div class="seg" id="f5-model"><button data-v="opus" aria-pressed="true">Opus 5.5</button><button data-v="sonnet">Sonnet 5.5</button><button data-v="haiku">Haiku 5.5</button><button data-v="fable">Fable 5.1</button></div></div>
@@ -948,7 +948,7 @@ ol.lplist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;
 <section class="habit" id="h2">
   <div class="hn">Habit 2</div><h2>Putting off compacting until auto-compact</h2>
   <div class="hg">
-    <div class="hc why"><b>Why it costs more</b><p>Auto-compact is the compact Claude Code runs by itself when the context reaches about 967K tokens<a class="cite" href="#ref-5">[5]</a>. If you wait until then, the cost of reading a large context adds up with every question. Over ten days of development, the median context size at which the author actually compacted was 650K<a class="cite" href="#ref-m4">[M4]</a>. By the math in Figure 8, compacting at 650K makes the total for 60 questions about 1.3 times the total at the cheapest point (about 230K).</p><button class="btn" type="button" data-go="fig6">See it in Figure 8 →</button></div>
+    <div class="hc why"><b>Why it costs more</b><p>Auto-compact is the compact Claude Code runs by itself when the context reaches a set size: about 967K tokens with the full 1M window, and since Claude Code 2.1.334 around 400K by default for most models (change it with Auto-compact window in settings or <code>/autocompact</code>). The figures below use the full 1M window<a class="cite" href="#ref-5">[5]</a>. If you wait until then, the cost of reading a large context adds up with every question. Over ten days of development, the median context size at which the author actually compacted was 650K<a class="cite" href="#ref-m4">[M4]</a>. By the math in Figure 8, compacting at 650K makes the total for 60 questions about 1.3 times the total at the cheapest point (about 230K).</p><button class="btn" type="button" data-go="fig6">See it in Figure 8 →</button></div>
     <div class="hc fix"><b>How to fix it yourself</b><p>Type <code>/compact</code> yourself at a natural break in the work, such as when you finish a feature<a class="cite" href="#ref-1">[1]</a>. With the context around 200K–250K, that is also the cheapest time in terms of cost (Figure 8).</p></div>
   </div>
 </section>

@@ -12,7 +12,7 @@ export function kindTidy(): string {
 
 export function compactKindOf(trigger: string): string {
   return trigger === 'auto'
-    ? L('클로드 기본 auto-compact', "Claude's auto-compact")
+    ? L('클로드 기본 자동 압축', "Claude's auto-compact")
     : trigger === 'manual'
       ? L('클로드 기본 compact', "Claude's compact")
       : L('컴팩트', 'Compact')
@@ -166,12 +166,12 @@ export function autoSavePrompt(path: 'end' | 'mid', at: string): string {
   const head =
     path === 'mid'
       ? L(
-          `일하는 도중 컨텍스트가 이지 오토 구간 끝(${at})을 넘어 잠깐 멈췄습니다. 이 답이 끝나면 대화를 컴팩트하고, 컴팩트가 끝나면 하던 일을 이어서 하게 합니다.`,
-          `While working, the context passed the end of the Easy Auto range (${at}), so work paused. When this answer ends, the conversation is compacted, then you will be asked to continue.`,
+          `일하는 도중 컨텍스트가 이지 오토 기준(${at})을 넘어 잠깐 멈췄습니다. 이 답이 끝나면 대화를 컴팩트하고, 컴팩트가 끝나면 하던 일을 이어서 하게 합니다.`,
+          `While working, the context passed the Easy Auto mark (${at}), so work paused. When this answer ends, the conversation is compacted, then you will be asked to continue.`,
         )
       : L(
-          `컨텍스트가 이지 오토 구간(${at})을 넘어, 이 답이 끝나면 대화를 컴팩트합니다(세부 내용은 요약만 남습니다).`,
-          `The context passed the Easy Auto range (${at}), so the conversation is compacted when this answer ends (details survive only as a summary).`,
+          `컨텍스트가 이지 오토 기준(${at})을 넘어, 이 답이 끝나면 대화를 컴팩트합니다(세부 내용은 요약만 남습니다).`,
+          `The context passed the Easy Auto mark (${at}), so the conversation is compacted when this answer ends (details survive only as a summary).`,
         )
   return [
     `${pick(AUTO_TAGS.save)} ${head}`,

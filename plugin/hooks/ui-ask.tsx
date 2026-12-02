@@ -66,10 +66,28 @@ export function keepEl(ui: Ui, isCold: boolean, readyAfter: number | null = null
   )
 }
 
-export function costLineEl(ui: Ui, c: CardCalc, u: Usage | null) {
+export function costLineEl(ui: Ui, c: CardCalc, u: Usage | null, soonLeft: number | null = null) {
   const { Text } = ui
   const pay = c.pay
-  if (!pay || !u) return null
+  if (!u) return null
+  if (soonLeft !== null) {
+    return (
+      <Text wrap="wrap">
+        <Text>{L('컨텍스트 ', 'Context ')}</Text>
+        {stageText(ui, 'ctx', LEVEL_TEXT[levelOf(u.contextTokens)], fmtTokens(u.contextTokens), { noFlash: true })}
+        <Text dimColor> → </Text>
+        <Text bold color="success">
+          ~{fmtTokens(Math.min(c.afterTokens, u.contextTokens))}
+        </Text>
+        <Text dimColor>{' · '}</Text>
+        <Text bold color="warning">
+          {L(`${fmtTokens(soonLeft)} 뒤 Claude 가 스스로 압축합니다.`, `Claude compacts on its own in ${fmtTokens(soonLeft)}.`)}
+        </Text>
+        <Text>{L(' 지금 하면 진행 내용을 먼저 기록하고 컴팩트합니다.', ' Compact now and your progress is saved first.')}</Text>
+      </Text>
+    )
+  }
+  if (!pay) return null
   const saves = pay.saveCallUsd > 0 && !c.isLittle
   return (
     <Text wrap="wrap">

@@ -783,16 +783,33 @@ export function fmtClock(ms: number): string {
 
 export const TIMING_H = 30
 
+export type TimingExtra = { line: { at: number; name: string } | null; zone: { start: number; end: number; name: string } | null }
+
+const TIMING_EXTRA_H = 12
+const AUTO_BAND_HEX = '#4c9be8'
+
+export function timingHeight(hasExtra: boolean): number {
+  return hasExtra ? TIMING_H + TIMING_EXTRA_H : TIMING_H
+}
+
+export function timingTop(ctx: number, cut: number, extra: TimingExtra | null): number {
+  return extra?.line ? Math.max(extra.line.at, ctx) : Math.max(cut * 1.25, ctx * 1.04, (extra?.zone?.end ?? 0) * 1.08)
+}
+
 export function timingSvg(
   ctx: number,
   marks: { warn: number; cut: number; warnName: string; cutName: string },
   hex: string,
   width: number,
   anim: { pulse?: boolean; fromCtx?: number; fromHex?: string } | null = null,
+  extra: TimingExtra | null = null,
 ): string {
   const barY = 4
   const barH = 8
-  const top = Math.max(marks.cut * 1.25, ctx * 1.04)
+  const top = timingTop(ctx, marks.cut, extra)
+  const lineAt = extra?.line?.at ?? null
+  const hasWarn = lineAt === null || marks.warn < lineAt
+  const hasCut = lineAt === null || marks.cut < lineAt
   const x = (v: number) => Math.max(0, Math.min(width, (v / top) * width))
   let body = `<clipPath id="timing-clip"><rect x="0" y="${barY}" width="${width}" height="${barH}" rx="4"/></clipPath><g clip-path="url(#timing-clip)">`
   body += `<rect x="0" y="${barY}" width="${width}" height="${barH}" fill="#888888" fill-opacity="0.25"/>`
@@ -802,10 +819,16 @@ export function timingSvg(
   const cls = [anim?.pulse ? 'fl' : '', shrink ? 'sh' : ''].filter(Boolean).join(' ')
   body += barAnimCss(anim?.pulse === true, shrink)
   if (nowX > 0) body += `<rect${cls ? ` class="${cls}"` : ''} x="0" y="${barY}" width="${nowX.toFixed(1)}" height="${barH}" fill="${hex}"/>`
+  if (extra?.zone) {
+    const zx = x(extra.zone.start)
+    body += `<rect x="${zx.toFixed(1)}" y="${barY}" width="${Math.max(2, x(extra.zone.end) - zx).toFixed(1)}" height="${barH}" fill="${AUTO_BAND_HEX}" fill-opacity="0.55"/>`
+  }
   body += '</g>'
   const line = (v: number, color: string) =>
     `<rect x="${(x(v) - 1.5).toFixed(1)}" y="0" width="3" height="${barY * 2 + barH}" rx="1" fill="${color}"/>`
-  body += line(marks.warn, LEVEL_HEX.warn) + line(marks.cut, LEVEL_HEX.cut)
+  body += (hasWarn ? line(marks.warn, LEVEL_HEX.warn) : '') + (hasCut ? line(marks.cut, LEVEL_HEX.cut) : '')
+  const lineX = lineAt === null ? 0 : Math.min(width - 1, x(lineAt))
+  if (lineAt !== null) body += `<line x1="${lineX.toFixed(1)}" x2="${lineX.toFixed(1)}" y1="0" y2="${barY * 2 + barH}" stroke="${RULE_HEX}" stroke-width="2" stroke-dasharray="3 2"/>`
   const fontPx = 10
   const textW = (s: string) => [...s].reduce((w, ch) => w + (ch.charCodeAt(0) >= 0x1100 ? fontPx : fontPx * 0.6), 0)
   const y = TIMING_H - 2
@@ -818,8 +841,20 @@ export function timingSvg(
     warnEnd = textW(warnName)
     cutStart = width - textW(cutName)
   }
-  body += text(warnEnd, 'end', LEVEL_HEX.warn, warnName) + text(cutStart, 'start', LEVEL_HEX.cut, cutName)
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${TIMING_H}" viewBox="0 0 ${width} ${TIMING_H}">${body}</svg>`
+  body += (hasWarn ? text(warnEnd, 'end', LEVEL_HEX.warn, warnName) : '') + (hasCut ? text(cutStart, 'start', LEVEL_HEX.cut, cutName) : '')
+  const height = timingHeight(extra !== null)
+  if (extra) {
+    const parts = [extra.zone ? { s: extra.zone.name, color: AUTO_BAND_HEX } : null, extra.line ? { s: extra.line.name, color: RULE_HEX } : null].filter((p): p is { s: string; color: string } => p !== null)
+    const gapW = fontPx
+    const allW = parts.reduce((w, p) => w + textW(p.s), 0) + gapW * Math.max(0, parts.length - 1)
+    const anchor = lineAt !== null ? x(lineAt) : extra.zone ? x(extra.zone.end) : width
+    let at = Math.max(0, Math.min(width - allW, anchor - allW))
+    for (const p of parts) {
+      body += `<text x="${at.toFixed(1)}" y="${height - 2}" text-anchor="start" font-size="${fontPx}" font-family="sans-serif" fill="${p.color}">${escapeXml(p.s)}</text>`
+      at += textW(p.s) + gapW
+    }
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${body}</svg>`
 }
 
 const NAME_GAP = 8

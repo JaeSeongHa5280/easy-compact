@@ -1,4 +1,4 @@
-import type { AutoState, BandMode, BandShow, BarLayout, CostShow, InfoLevel, LimitShow, PaneMode, PartKey, PartLevel, PartShow, ScreenPreset, ScreenView, Settings, Thresholds, TidyStyleId } from '../types'
+import type { BandMode, BandShow, BarLayout, CostShow, InfoLevel, LimitShow, PaneMode, PartKey, PartLevel, PartShow, ScreenPreset, ScreenView, Settings, Thresholds, TidyStyleId } from '../types'
 import { L, lang } from './i18n'
 import { onTerminal } from './glyph'
 import type { Lang } from './i18n'
@@ -121,43 +121,61 @@ export function compactMax(): number {
   return Math.max(COMPACT_MAX, contextWindow)
 }
 
+export const AUTO_BUFFER = 33_000
+
+export type EngineAuto = {
+  line: number
+  window: number
+  source: 'env' | 'settings' | 'auto' | 'other'
+  isOn: boolean
+  isKnown: boolean
+}
+
 let engineAutoAt: number | null = null
 let isEngineAutoOff = false
+let engineWindow: number | null = null
+let engineSource: string | null = null
 
-export function setEngineAuto(at: number | null | undefined, isOn: boolean | undefined): void {
-  engineAutoAt = typeof at === 'number' && Number.isFinite(at) && at > 0 ? at : null
+export function setEngineAuto(at: number | null | undefined, isOn: boolean | undefined, window?: number | null, source?: string | null): boolean {
+  const before = JSON.stringify([engineAutoAt, isEngineAutoOff, engineWindow, engineSource])
+  const line = typeof at === 'number' && Number.isFinite(at) && at > 0 ? at : null
   isEngineAutoOff = isOn === false
+  if (line !== null || !isEngineAutoOff) {
+    engineAutoAt = line
+    engineWindow = line !== null && typeof window === 'number' && Number.isFinite(window) && window > 0 ? window : null
+    engineSource = line !== null && typeof source === 'string' ? source : null
+  }
+  return before !== JSON.stringify([engineAutoAt, isEngineAutoOff, engineWindow, engineSource])
 }
 
 export function autoCompactAt(): number {
-  return engineAutoAt ?? Math.round(contextWindow * 0.967)
+  return engineAutoAt ?? Math.max(1, contextWindow - AUTO_BUFFER)
 }
 
-export function autoBands(): readonly (readonly [number, number])[] {
-  const limit = isEngineAutoOff ? Number.POSITIVE_INFINITY : autoCompactAt()
-  return rangeBands().filter(([, b]) => b < limit)
+export function engineAutoNow(): EngineAuto {
+  const line = autoCompactAt()
+  const source = engineSource === 'env' || engineSource === 'settings' ? engineSource : engineSource === null ? 'other' : 'auto'
+  return { line, window: engineWindow ?? line + AUTO_BUFFER, source: engineAutoAt === null ? 'other' : source, isOn: !isEngineAutoOff, isKnown: engineAutoAt !== null }
 }
 
-export const AUTO_RANGE_NEW: readonly [number, number] = [400_000, 500_000]
+export type AutoZone = { start: number; end: number; margin: number; line: number }
 
-export function autoRangeDefault(): { start: number; end: number } {
-  const bands = autoBands()
-  const fit = bands.find(([a, b]) => a === AUTO_RANGE_NEW[0] && b === AUTO_RANGE_NEW[1]) ?? bands.filter(([, b]) => b <= AUTO_RANGE_NEW[1]).at(-1) ?? bands[0]
-  return fit ? { start: fit[0], end: fit[1] } : { start: AUTO_RANGE_NEW[0], end: AUTO_RANGE_NEW[1] }
+export const AUTO_MARGIN_MAX = 50_000
+export const AUTO_MARGIN_RATIO = 0.15
+
+export function autoZoneOf(line: number): AutoZone {
+  const margin = Math.min(AUTO_MARGIN_MAX, Math.round(line * AUTO_MARGIN_RATIO))
+  return { start: line - 2 * margin, end: line - margin, margin, line }
 }
 
-export function autoRangeOf(a: AutoState | null | undefined): { start: number; end: number } {
-  return a?.range ?? autoRangeDefault()
+export function autoZone(): AutoZone {
+  return autoZoneOf(autoCompactAt())
 }
 
-export function setAutoRange(s: Settings, start: number, end: number): Settings {
-  return start < end ? { ...s, autoStart: Math.round(start), autoEnd: Math.round(end) } : s
-}
+export const ENGINE_WINDOWS: readonly number[] = [250_000, 300_000, 400_000, 500_000, 700_000, 1_000_000]
 
-function autoFromCompact(c: Pick<Settings, 'follow' | 'rangeStart' | 'rangeEnd' | 'compactAt'>): Pick<Settings, 'autoStart' | 'autoEnd'> {
-  if (c.follow) return { autoStart: c.rangeStart, autoEnd: c.rangeEnd }
-  const band = rangeBands().find(([a, b]) => c.compactAt > a && c.compactAt <= b)
-  return band ? { autoStart: band[0], autoEnd: band[1] } : { autoStart: DEFAULT_SETTINGS.autoStart, autoEnd: DEFAULT_SETTINGS.autoEnd }
+export function engineWindows(): readonly number[] {
+  return ENGINE_WINDOWS.filter(w => w <= contextWindow)
 }
 
 const ALL_LIMITS: LimitShow = { fiveHour: true, sevenDay: true, resets: true }
@@ -226,8 +244,6 @@ export const DEFAULT_SETTINGS: Settings = {
   ctxUnit: 'size',
   gaugeShape: 'cells',
   statusLine: false,
-  autoStart: 200_000,
-  autoEnd: 250_000,
   currency: 'usd',
 }
 
@@ -804,10 +820,8 @@ export function normalizeSettings(raw: unknown): Settings {
   const rawMonth = (r as { monthColors?: unknown }).monthColors
   const todayColors = isColors(rawToday) ? rawToday : TODAY_COLORS_DEFAULT
   const monthColors = isColors(rawMonth) ? rawMonth : MONTH_COLORS_DEFAULT
-  const hasAuto = isCount(r.autoStart) && isCount(r.autoEnd) && r.autoStart < r.autoEnd
-  const auto = hasAuto ? { autoStart: r.autoStart!, autoEnd: r.autoEnd! } : autoFromCompact({ follow, rangeStart, rangeEnd, compactAt })
   const currency = r.currency === 'krw' || r.currency === 'usd' ? r.currency : DEFAULT_SETTINGS.currency
-  const rest = { compactAt, follow, rangeStart, rangeEnd, cacheWarnMin, cacheWarnMin5m, tidy, tidyCustom, compactCustom, lang, band, bandFolded, bandAutoOpen, sessionColors, todayColors, monthColors, questionHover, paneAutoOpen, paneShared, bandOrder, motion, ctxUnit, gaugeShape, statusLine, ...auto, currency }
+  const rest = { compactAt, follow, rangeStart, rangeEnd, cacheWarnMin, cacheWarnMin5m, tidy, tidyCustom, compactCustom, lang, band, bandFolded, bandAutoOpen, sessionColors, todayColors, monthColors, questionHover, paneAutoOpen, paneShared, bandOrder, motion, ctxUnit, gaugeShape, statusLine, currency }
   return { ...rest, ...screenFrom(r as Record<string, unknown>) }
 }
 

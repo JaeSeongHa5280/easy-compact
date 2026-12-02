@@ -1,8 +1,8 @@
 import type { BandShow, CompactInputs, CostParts, PartKey, PartShow, SlimKey, SlimShow, StepDetail, TurnSummary, Usage } from '../types'
-import { approxUsd, cacheWarnFor, coldNextUsd, estimateFor, fmtUntil, fmtUsd, LEVEL_HEX, LEVEL_TEXT, levelOf, limitHex, REWRITE_NOTE_USD, sessionColorOf, thresholds, priceWarnings } from './cost'
+import { approxUsd, cacheWarnFor, coldNextUsd, estimateFor, fmtTokens, fmtUntil, fmtUsd, LEVEL_HEX, LEVEL_TEXT, levelOf, limitHex, REWRITE_NOTE_USD, sessionColorOf, thresholds, priceWarnings } from './cost'
 import { L, plural } from './i18n'
 import { bandShowOf, DEFAULT_SETTINGS, REVEAL_SQUARE, SESSION_COLORS_DEFAULT } from './settings'
-import { agentPart, agentSum, callsOf, ctxNumText, limitName, rangeNumText, widthOf } from './text'
+import { agentPart, agentSum, callsOf, ctxNumText, limitName, rangeNumText, shownWindow, widthOf } from './text'
 import type { CtxUnit } from './text'
 import { iconOf, onDesktop, onTerminal, withIcon } from './glyph'
 import { agentText, bar, barTipBody, barTipScope, CH_PX, decoIcon, gaugeEl, gaugeShapeNow, HOVER_LIT_BG, previewFrame, previewLabel, stageText, TILE } from './ui-common'
@@ -210,7 +210,9 @@ function costCellsRaw(
   const level = levelOf(u.contextTokens)
   const isJust = u.contextEstimated === true || u.isAfterCompact === true
   const ctxNum = `${u.contextEstimated ? '~' : ''}${ctxNumText(u.contextTokens, u.window, ctxUnit)}`
-  const ctxText = isJust ? L(`컨텍스트 ${ctxNum} 컴팩트 직후`, `Context ${ctxNum} just compacted`) : L(`컨텍스트 ${ctxNum}`, `Context ${ctxNum}`)
+  const winShown = shownWindow(u.window)
+  const winTail = typeof winShown === 'number' && typeof u.window === 'number' && winShown < u.window ? ` / ${fmtTokens(winShown)}` : ''
+  const ctxText = isJust ? L(`컨텍스트 ${ctxNum}${winTail} 컴팩트 직후`, `Context ${ctxNum}${winTail} just compacted`) : L(`컨텍스트 ${ctxNum}${winTail}`, `Context ${ctxNum}${winTail}`)
   const ctxCell: LineCell | null = !show.context
     ? null
     : {
@@ -221,6 +223,7 @@ function costCellsRaw(
             {dot(isFirst)}
             <Text dimColor>{L('컨텍스트 ', 'Context ')}</Text>
             {stageText(ui, 'ctx', LEVEL_TEXT[level], ctxNum)}
+            {winTail ? <Text dimColor>{winTail}</Text> : null}
             {isJust ? <Text dimColor>{L(' 컴팩트 직후', ' just compacted')}</Text> : null}
           </Text>
         ),

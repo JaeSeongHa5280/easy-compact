@@ -9,7 +9,7 @@ import {
   compactEffects,
   compactSummary,
   keptOf,
-  TIMING_H,
+  timingHeight,
   timingNames,
   timingSvg,
   segmentExtra,
@@ -23,7 +23,7 @@ import {
   pendingCompact,
 } from './flow'
 import type { CompactEffect, Flow } from './flow'
-import { APP_MIN_USD, advisorOf, advisorText, ctxNumText, promptHead, clipText, cellsOf, fitCells, gainText, agoText, agentHead, agentPart, agentSum, betweenSwitchText, callsOf, costBreakdown, effortKey, effortLabel, limitName, midSwitchText, switchText, switchTags, recentSteps } from './text'
+import { APP_MIN_USD, advisorOf, advisorText, ctxNumText, shownWindow, promptHead, clipText, cellsOf, fitCells, gainText, agoText, agentHead, agentPart, agentSum, betweenSwitchText, callsOf, costBreakdown, effortKey, effortLabel, limitName, midSwitchText, switchText, switchTags, recentSteps } from './text'
 import {
   ACCENT,
   TALK_HEX,
@@ -378,6 +378,7 @@ export function drawFlow(
   showAllFlow = false,
   onShowAllFlow: (isAll: boolean) => void = () => {},
   questionStarts: readonly number[] = [],
+  auto: { isOn: boolean; isSmall?: boolean; zone: { start: number; end: number }; engine: { line: number; isOn: boolean; isKnown: boolean } } | null = null,
 ): FlowParts {
   const { Box, Button, Text } = ui
   const Svg = svgOf(ui, surface)
@@ -490,6 +491,10 @@ export function drawFlow(
   const markNames = applied.isRange
     ? { warnName: L(`${num(applied.ctxWarn)} 컴팩트할 때`, `${num(applied.ctxWarn)} compact`), cutName: L(`${num(applied.ctxCut)} 늦어짐`, `${num(applied.ctxCut)} late`) }
     : { warnName: L(`${num(applied.ctxWarn)} 곧`, `${num(applied.ctxWarn)} soon`), cutName: L(`${num(applied.ctxCut)} 정한 크기`, `${num(applied.ctxCut)} set size`) }
+  const engLine = auto !== null && auto.engine.isOn && auto.engine.isKnown ? { at: auto.engine.line, name: L(`자동 압축 ${num(auto.engine.line)}`, `auto-compact ${num(auto.engine.line)}`) } : null
+  const autoZone = auto !== null && auto.isOn && auto.isSmall !== true ? { ...auto.zone, name: L(`먼저 기록 ${num(auto.zone.start)} · ${num(auto.zone.end)}`, `Save first ${num(auto.zone.start)} · ${num(auto.zone.end)}`) } : null
+  const timingExtra = engLine || autoZone ? { line: engLine, zone: autoZone } : null
+  const timingH = timingHeight(timingExtra !== null)
   const pm = paneBarMotion
   const timingAnim = !pm.on ? null : pm.compacting ? { pulse: true } : pm.shrink ? { fromCtx: pm.shrink.from, fromHex: LEVEL_HEX[levelOf(pm.shrink.from)] } : null
   const extraEl = (
@@ -505,10 +510,10 @@ export function drawFlow(
       {Svg ? (
         <Svg
           key="f-timing"
-          source={timingSvg(nowCtx, { warn: applied.ctxWarn, cut: applied.ctxCut, ...markNames }, LEVEL_HEX[extraLevel], tilePx, timingAnim)}
+          source={timingSvg(nowCtx, { warn: applied.ctxWarn, cut: applied.ctxCut, ...markNames }, LEVEL_HEX[extraLevel], tilePx, timingAnim, timingExtra)}
           alt={L(`컴팩트 시점: 지금 ${fmtTokens(nowCtx)}, ${fillWord[extraLevel]}(${stateNote})`, `Compact timing: now ${fmtTokens(nowCtx)}, ${fillWord[extraLevel]} (${stateNote})`)}
           width={tilePx}
-          height={TIMING_H}
+          height={timingH}
           {...(timingAnim ? { isInteractive: true as const } : {})}
         />
       ) : Raster ? (
@@ -517,7 +522,7 @@ export function drawFlow(
           const [warnName, cutName] = timingNames(markNames.warnName, markNames.cutName, cols - 4, cellsOf)
           return (
             <Box key="f-timing" flexDirection="column" width={cols}>
-              <Raster key="f-timing-cells" columns={cols} rows={1} cells={timingCells(nowCtx, applied.ctxWarn, applied.ctxCut, LEVEL_HEX[extraLevel], cols).toBase64()} />
+              <Raster key="f-timing-cells" columns={cols} rows={1} cells={timingCells(nowCtx, applied.ctxWarn, applied.ctxCut, LEVEL_HEX[extraLevel], cols, timingExtra).toBase64()} />
               <Box key="f-timing-names" justifyContent="space-between" columnGap={2}>
                 <Text>
                   <Text color={LEVEL_HEX.warn}>┃</Text>
@@ -528,6 +533,11 @@ export function drawFlow(
                   <Text color={LEVEL_HEX.cut}>┃</Text>
                 </Text>
               </Box>
+              {timingExtra ? (
+                <Text key="f-timing-auto" dimColor wrap="wrap">
+                  {[autoZone ? `▒ ${autoZone.name}` : null, engLine ? `┊ ${engLine.name}` : null].filter(Boolean).join('  ')}
+                </Text>
+              ) : null}
             </Box>
           )
         })()
@@ -732,7 +742,7 @@ export function effectRow(
       {leadCell(ui, net, agoText(ef.event.atMs, nowMs), { ...g, leadW: g.leadW + 2 })}
       <Box flexDirection="column" flexShrink={1} minWidth={0}>
         <Text wrap="wrap">
-          <Text color="suggestion">{ef.event.trigger === 'auto' ? L('클로드 기본 auto-compact ', "Claude's auto-compact ") : L('컴팩트 ', 'Compact ')}</Text>
+          <Text color="suggestion">{ef.event.trigger === 'auto' ? L('클로드 기본 자동 압축 ', "Claude's auto-compact ") : L('컴팩트 ', 'Compact ')}</Text>
           <Text color={LEVEL_TEXT[levelOf(ef.event.before)]}>{fmtTokens(ef.event.before)}</Text>
           {after !== null || isLatest ? <Text dimColor> → </Text> : null}
           {after !== null ? <Text color="success">{fmtTokens(after)}</Text> : isLatest ? <Text dimColor>?</Text> : null}
@@ -1148,11 +1158,12 @@ export function drawNow(
   }
   const est = estimateFor(u, nowMs)
   const level = levelOf(u.contextTokens)
-  const ctxPercent = u.percent ?? (u.window > 0 ? (u.contextTokens / u.window) * 100 : 0)
+  const win = shownWindow(u.window)
+  const ctxPercent = win !== u.window ? (win > 0 ? (u.contextTokens / win) * 100 : 0) : (u.percent ?? (u.window > 0 ? (u.contextTokens / u.window) * 100 : 0))
   const t = thresholds()
   const talk = perm ? Math.max(0, u.contextTokens - perm.tokens) : 0
   const split = perm && perm.fixed !== null && perm.summary !== null ? { fixed: perm.fixed, summary: perm.summary } : null
-  const pctOf = (tokens: number) => (u.window > 0 ? (tokens / u.window) * 100 : 0)
+  const pctOf = (tokens: number) => (win > 0 ? (tokens / win) * 100 : 0)
   const permParts = !perm
     ? []
     : split
@@ -1194,14 +1205,14 @@ export function drawNow(
 
   const tilePx = Math.max(120, widthPx - tilePxOf(surface))
   const pm = paneBarMotion
-  const ctxAnim = !pm.on ? null : pm.compacting ? { pulse: true } : pm.shrink ? { fromPercent: (pm.shrink.from / Math.max(1, u.window)) * 100 } : null
+  const ctxAnim = !pm.on ? null : pm.compacting ? { pulse: true } : pm.shrink ? { fromPercent: (pm.shrink.from / Math.max(1, win)) * 100 } : null
   const unit = ctxUnitNow()
   const num = (v: number) => ctxNumText(v, u.window, unit)
   const ctxRows = [
     <Box key="c-head" columnGap={1}>
       <Text>{L('컨텍스트', 'Context')}</Text>
       <Text bold color={LEVEL_TEXT[level]}>{`${u.contextEstimated ? '~' : ''}${num(u.contextTokens)}`}</Text>
-      <Text dimColor>{`/ ${fmtTokens(u.window)}`}</Text>
+      <Text dimColor>{`/ ${fmtTokens(win)}`}</Text>
       {pm.compacting ? <Text color={ACCENT}>{L('컴팩트 중…', 'Compacting…')}</Text> : null}
     </Box>,
     u.contextEstimated ? emptyLine(ui, 'c-estimated', L('컴팩트 직후라 추정값입니다.', 'Estimated right after a compact.')) : null,
