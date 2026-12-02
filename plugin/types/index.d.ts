@@ -16,6 +16,9 @@ export type Settings = {
   follow: boolean
   rangeStart: number
   rangeEnd: number
+  autoNew: boolean
+  engineWant: Record<string, number | 'auto'>
+  engineSeen: Record<string, { window: number; engine: string }>
   cacheWarnMin: number
   cacheWarnMin5m: number
   tidy: TidyStyleId | 'custom'

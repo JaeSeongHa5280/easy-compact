@@ -345,6 +345,14 @@ export function setPctWindow(w: number | null | undefined): void {
   pctWindow = typeof w === 'number' && Number.isFinite(w) && w > 0 ? w : null
 }
 
+export function swapPctWindow(w: number | null): () => void {
+  const saved = pctWindow
+  pctWindow = w
+  return () => {
+    pctWindow = saved
+  }
+}
+
 export function shownWindow<T extends number | null | undefined>(window: T): T | number {
   return typeof window === 'number' && window > 0 && pctWindow !== null ? Math.min(window, pctWindow) : window
 }

@@ -95,6 +95,8 @@ const OLD_TIDY_NAMES = new Map<string, TidyStyleId>([
 export const RANGE_ROWS: readonly number[] = [100_000, 150_000, 200_000, 250_000, 300_000, 400_000, 500_000, 700_000, 1_000_000]
 export const RANGE_BANDS: readonly (readonly [number, number])[] = RANGE_ROWS.slice(1).map((end, i) => [RANGE_ROWS[i]!, end] as const)
 
+export const RANGE_FLOOR = 200_000
+
 let contextWindow = 1_000_000
 
 export function setContextWindow(w: number | null | undefined): void {
@@ -172,10 +174,74 @@ export function autoZone(): AutoZone {
   return autoZoneOf(autoCompactAt())
 }
 
-export const ENGINE_WINDOWS: readonly number[] = [250_000, 300_000, 400_000, 500_000, 700_000, 1_000_000]
+export const ENGINE_WINDOWS: readonly number[] = [300_000, 400_000, 500_000, 1_000_000]
 
 export function engineWindows(): readonly number[] {
   return ENGINE_WINDOWS.filter(w => w <= contextWindow)
+}
+
+export function normalizeWant(v: unknown): Record<string, number | 'auto'> {
+  const out: Record<string, number | 'auto'> = {}
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return out
+  for (const [id, w] of Object.entries(v as Record<string, unknown>)) {
+    if (id === '' || id.length > 80) continue
+    if (w === 'auto') out[id] = 'auto'
+    else if (typeof w === 'number' && Number.isFinite(w) && w >= ENGINE_WINDOW_MIN) out[id] = Math.round(w)
+  }
+  return out
+}
+
+export function normalizeSeen(v: unknown): Record<string, { window: number; engine: string }> {
+  const out: Record<string, { window: number; engine: string }> = {}
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return out
+  for (const [id, e] of Object.entries(v as Record<string, unknown>)) {
+    if (id === '' || id.length > 80 || e === null || typeof e !== 'object') continue
+    const { window: w, engine } = e as { window?: unknown; engine?: unknown }
+    if (typeof w !== 'number' || !Number.isFinite(w) || w < ENGINE_WINDOW_MIN) continue
+    if (typeof engine !== 'string' || engine === '' || engine.length > 40) continue
+    out[id] = { window: Math.round(w), engine }
+  }
+  return out
+}
+
+export const SEEN_CTX_MAX = 180_000
+
+export function engineWindowIsGuess(): boolean {
+  return engineWindow === null
+}
+
+export function swapEngineForDraw(line: number, window: number): () => void {
+  const saved = [engineAutoAt, isEngineAutoOff, engineWindow, engineSource] as const
+  engineAutoAt = line
+  isEngineAutoOff = false
+  engineWindow = window
+  engineSource = 'settings'
+  return () => {
+    engineAutoAt = saved[0]
+    isEngineAutoOff = saved[1]
+    engineWindow = saved[2]
+    engineSource = saved[3]
+  }
+}
+
+export const ENGINE_WINDOW_MIN = 100_000
+export const ENGINE_WINDOW_STEP = 50_000
+
+export function engineWindowSteps(): readonly number[] {
+  const out: number[] = []
+  for (let v = ENGINE_WINDOW_MIN; v <= contextWindow; v += ENGINE_WINDOW_STEP) out.push(v)
+  return out
+}
+
+export function snapEngineWindow(v: unknown): number | null {
+  const steps = engineWindowSteps()
+  if (steps.length < 2 || typeof v !== 'number' || !Number.isFinite(v)) return null
+  const i = Math.round((v - ENGINE_WINDOW_MIN) / ENGINE_WINDOW_STEP)
+  return steps[Math.min(steps.length - 1, Math.max(0, i))]!
+}
+
+export function engineLineOf(window: number): number {
+  return Math.max(1, Math.min(window, contextWindow) - AUTO_BUFFER)
 }
 
 const ALL_LIMITS: LimitShow = { fiveHour: true, sevenDay: true, resets: true }
@@ -222,6 +288,9 @@ export const DEFAULT_SETTINGS: Settings = {
   follow: true,
   rangeStart: 200_000,
   rangeEnd: 250_000,
+  autoNew: false,
+  engineWant: {},
+  engineSeen: {},
   cacheWarnMin: 10,
   cacheWarnMin5m: CACHE_WARN_5M_DEFAULT,
   tidy: 'default',
@@ -821,7 +890,7 @@ export function normalizeSettings(raw: unknown): Settings {
   const todayColors = isColors(rawToday) ? rawToday : TODAY_COLORS_DEFAULT
   const monthColors = isColors(rawMonth) ? rawMonth : MONTH_COLORS_DEFAULT
   const currency = r.currency === 'krw' || r.currency === 'usd' ? r.currency : DEFAULT_SETTINGS.currency
-  const rest = { compactAt, follow, rangeStart, rangeEnd, cacheWarnMin, cacheWarnMin5m, tidy, tidyCustom, compactCustom, lang, band, bandFolded, bandAutoOpen, sessionColors, todayColors, monthColors, questionHover, paneAutoOpen, paneShared, bandOrder, motion, ctxUnit, gaugeShape, statusLine, currency }
+  const rest = { compactAt, follow, rangeStart, rangeEnd, autoNew: (r as { autoNew?: unknown }).autoNew === true, engineWant: normalizeWant((r as { engineWant?: unknown }).engineWant), engineSeen: normalizeSeen((r as { engineSeen?: unknown }).engineSeen), cacheWarnMin, cacheWarnMin5m, tidy, tidyCustom, compactCustom, lang, band, bandFolded, bandAutoOpen, sessionColors, todayColors, monthColors, questionHover, paneAutoOpen, paneShared, bandOrder, motion, ctxUnit, gaugeShape, statusLine, currency }
   return { ...rest, ...screenFrom(r as Record<string, unknown>) }
 }
 

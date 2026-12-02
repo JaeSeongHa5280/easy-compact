@@ -2,6 +2,7 @@ import type { AutoChain, AutoState, CompactInputs, CompactPhase, Settings, TurnS
 import { average, compactPayoff, estimateFor, fmtTokens, isLittleToSave } from './cost'
 import { L } from './i18n'
 import { ctxNumText } from './text'
+import { versionGt } from './paths'
 
 export const AUTO_WAIT_MS = 500
 export const AUTO_AGAIN_REQUESTS = 3
@@ -258,7 +259,7 @@ export function autoChipText(a: AutoState | null, z: AutoPoints, s: Settings, ct
 }
 
 export function autoSmallText(): string {
-  return L('이 창은 작아서 「먼저 기록」(이지 오토)을 쓸 수 없습니다', 'This window is too small for "Save first" (Easy Auto)')
+  return L('최대 컨텍스트가 작아서 이지 오토를 쓸 수 없습니다', 'The max context is too small for Easy Auto')
 }
 
 export function autoDraftNote(step: 'save' | 'compact' | 'continue' | 'small'): string {
@@ -301,43 +302,58 @@ export function autoBarTip(
   now: { ctx: number | null; isSmall: boolean } = { ctx: null, isSmall: false },
 ): string {
   const n = (v: number) => pointText(v, s, window)
-  if (now.isSmall) return L(`${autoSmallText()} · ${n(engine.line)}에서 Claude 가 압축`, `${autoSmallText()} · Claude compacts at ${n(engine.line)}`)
+  if (now.isSmall) return L(`${autoSmallText()} · ${n(engine.line)}에서 기본 오토 컴팩트`, `${autoSmallText()} · Claude compacts at ${n(engine.line)}`)
   if (isOn) {
     return L(
-      `창 끝 전에 먼저 기록 · 답이 끝나면 ${n(z.start)}부터, 일하는 도중엔 ${n(z.end)}부터`,
-      `Saves before the window ends · from ${n(z.start)} when an answer ends, from ${n(z.end)} mid-work`,
+      `기본 오토 전에 저장하고 컴팩트 · 답이 끝나면 ${n(z.start)}부터, 일하는 도중엔 ${n(z.end)}부터`,
+      `Saves and compacts before auto-compact · from ${n(z.start)} when an answer ends, from ${n(z.end)} mid-work`,
     )
   }
   if (!engine.isOn) {
     return L(
-      'Claude 설정에서 자동 압축이 꺼져 있음 · 스위치를 켜면 이지 오토가 기록하고 컴팩트',
+      'Claude 설정에서 기본 오토 컴팩트가 꺼져 있음 · 스위치를 켜면 이지 오토가 저장하고 컴팩트',
       "Claude's auto-compact is off in its settings · turn the switch on and Easy Auto saves and compacts",
     )
   }
   const near = lineLeft(engine, z, now.ctx)
+  if (near?.isNear === true && near.left <= 0) {
+    return L('기본 오토 크기를 넘음 · 저장 없이 컴팩트될 수 있음 · 이지 오토를 켜면 먼저 저장', 'Past auto-compact · it may compact with nothing saved · turn Easy Auto on to save first')
+  }
   if (near?.isNear === true) {
     return L(
-      `곧 자동 압축 · 기록 없이 · ${n(near.left)} 남음 · 스위치를 켜면 먼저 기록`,
-      `Auto-compact soon · nothing saved · ${n(near.left)} to go · turn the switch on to save first`,
+      `곧 기본 오토 · 저장 없이 · ${n(near.left)} 남음 · 이지 오토를 켜면 먼저 저장`,
+      `Auto-compact soon · nothing saved · ${n(near.left)} to go · turn Easy Auto on to save first`,
     )
   }
   return L(
-    `${n(engine.line)}에서 Claude 가 바로 압축 · 스위치를 켜면 그 전에 기록하고 컴팩트`,
-    `Claude compacts right at ${n(engine.line)} · turn the switch on to save and compact before that`,
+    `${n(engine.line)}에서 기본 오토 컴팩트(저장 없음) · 이지 오토를 켜면 그 전에 저장하고 컴팩트`,
+    `Claude auto-compacts at ${n(engine.line)} without saving · turn Easy Auto on to save and compact before that`,
   )
+}
+
+export const AUTO_400K_FROM = '2.1.334'
+
+export function ruleWindowOf(version: string | null | undefined): number | null {
+  if (typeof version !== 'string' || !/^\d+\.\d+\.\d+/.test(version)) return null
+  return versionGt(AUTO_400K_FROM, version) ? 1_000_000 : 400_000
 }
 
 export type EngineChange = { model: string; from: number | 'auto'; to: number | 'auto' }
 
-export function engineSizeText(value: number | 'auto', window: number | null): string {
+export function engineSizeText(value: number | 'auto', window: number | null, isGuess = false): string {
   if (value !== 'auto') return fmtTokens(value)
-  return window === null ? L('자동', 'Auto') : L(`자동 · 약 ${fmtTokens(window)}`, `Auto · ~${fmtTokens(window)}`)
+  if (window === null) return L('기본값', 'Default')
+  return isGuess ? L(`약 ${fmtTokens(window)}`, `~${fmtTokens(window)}`) : fmtTokens(window)
+}
+
+export function towardText(size: string): string {
+  return `${size} ${/[kK]$/.test(size) ? '로' : '으로'}`
 }
 
 export function engineChangeText(model: string, to: number | 'auto', window: number, isUndo: boolean): string {
-  const ko = to === 'auto' ? `자동(약 ${fmtTokens(window)})으로` : `${fmtTokens(to)} ${/[kK]$/.test(fmtTokens(to)) ? '로' : '으로'}`
-  const en = to === 'auto' ? `auto (~${fmtTokens(window)})` : fmtTokens(to)
+  const ko = to === 'auto' ? `기본값(${fmtTokens(window)})으로` : towardText(fmtTokens(to))
+  const en = to === 'auto' ? `the default (${fmtTokens(window)})` : fmtTokens(to)
   return isUndo
-    ? L(`${model} 의 자동 압축 크기를 ${ko} 되돌렸습니다`, `Auto-compact size for ${model} is back to ${en}`)
-    : L(`${model} 의 자동 압축 크기를 ${ko} 바꿨습니다 · 이 모델을 쓰는 세션에 적용`, `Auto-compact size for ${model} is now ${en} · applies to sessions on ${model}`)
+    ? L(`${model} 의 최대 컨텍스트를 ${ko} 되돌렸습니다`, `Max context for ${model} is back to ${en}`)
+    : L(`${model} 의 최대 컨텍스트를 ${ko} 바꿨습니다 · 이 모델을 쓰는 세션에 적용`, `Max context for ${model} is now ${en} · applies to sessions on ${model}`)
 }

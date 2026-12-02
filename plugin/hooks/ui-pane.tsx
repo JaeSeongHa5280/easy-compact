@@ -1,15 +1,16 @@
 import type { CompactInputs, CompactPhase, LiveTurn, Optimal, PaneMode, Settings, TurnSummary, UpdateState, Usage } from '../types'
 import type { Flow } from './flow'
+import { lineLeft } from './auto'
 import { cacheWarnFor, estimateFor, fmtTokens, fmtUsd, LEVEL_TEXT, levelOf, thresholds, ttlOf } from './cost'
-import { bandShowOf, isSlim, paneModeName, revealLabel, slimViewOf, viewOf } from './settings'
-import { ctxNumText, modelCompareText } from './text'
+import { bandShowOf, isSlim, paneModeName, revealLabel, slimViewOf, viewOf, swapEngineForDraw } from './settings'
+import { ctxNumText, modelCompareText, swapPctWindow } from './text'
 import { CARD_INSET, foldCard, foldHead, gaugeEl, hoverTip, narrowFold, narrowOf, previewChip, segButton, segGroup } from './ui-common'
 import type { Fold, Grid, Ui } from './ui-common'
 import { ctxUnitNow, drawBandPreview } from './ui-band'
 import type { BandPreviewExtra, SpendShown } from './ui-band'
 import { compactingBlock, decisionLine, drawAllSpend, drawCompactCard, drawEfficiency, drawFlow, drawHistory, drawNow, drawReference, drawSummary, liveBlock, tallyOf } from './ui-usage'
 import type { AllSpendLine, Perm, Tally } from './ui-usage'
-import { drawCompactTiming, updateButton } from './ui-settings'
+import { drawCompactTiming, slidePreviewOf, updateButton } from './ui-settings'
 import type { AutoPaneActions, AutoPaneInfo, SettingsTab } from './ui-settings'
 import { answerPreview, liveSample } from './ui-answer'
 import { statusLineText } from './status-line'
@@ -269,8 +270,22 @@ export function drawPaneMain(ui: Ui, surface: string, d: PaneMainData, act: Pane
       : phase === 'compacting'
         ? compactingBlock(ui, g, surface, d.kind)
         : null
-  const flowParts = drawFlow(ui, surface, d.flow, d.flowLoaded, d.flowNote, u, d.widthPx, d.effectsAll, act.setEffectsAll, nowMs, opt, d.flowAll, act.setFlowAll, d.flow.questions ?? [], d.auto)
-  const effEl = u && inputsNow ? drawEfficiency(ui, u, allSums, nowMs, perm ? { ...inputsNow, after: perm.tokens } : inputsNow, cols - CARD_INSET * 2) : null
+  const pv = slidePreviewOf(ui, d.auto, d.mode === 'simple' ? 'simple' : 'detail')
+  const autoShown = pv ?? d.auto
+  const inPreview = <T,>(fn: () => T): T => {
+    if (pv === null) return fn()
+    const undoEngine = swapEngineForDraw(pv.engine.line, pv.engine.window)
+    const undoPct = swapPctWindow(pv.engine.window)
+    try {
+      return fn()
+    } finally {
+      undoPct()
+      undoEngine()
+    }
+  }
+  const flowParts = inPreview(() => drawFlow(ui, surface, d.flow, d.flowLoaded, d.flowNote, u, d.widthPx, d.effectsAll, act.setEffectsAll, nowMs, opt, d.flowAll, act.setFlowAll, d.flow.questions ?? [], autoShown))
+  const soonNow = u && autoShown && (!autoShown.isOn || autoShown.isSmall === true) ? lineLeft(autoShown.engine, autoShown.zone, u.contextTokens) : null
+  const effEl = u && inputsNow ? drawEfficiency(ui, u, allSums, nowMs, perm ? { ...inputsNow, after: perm.tokens } : inputsNow, cols - CARD_INSET * 2, soonNow?.isNear === true ? soonNow.left : null) : null
   const isNarrow = narrowOf(ui) !== null
   const foldOf = (which: 'now' | 'history' | 'compact'): Fold => narrowFold(ui, `card-${which}`) ?? { isOpen: d.cardsOpen[which], onToggle: () => act.toggleCard(which) }
   const liveNote =
@@ -288,9 +303,15 @@ export function drawPaneMain(ui: Ui, surface: string, d: PaneMainData, act: Pane
     sizeError: act.sizeError,
     toggle: act.toggleFold,
     setAuto: act.setAuto,
+    setEngineWindow: act.setEngineWindow,
+    undoEngineWindow: act.undoEngineWindow,
+    applyEngineDraft: act.applyEngineDraft,
+    cancelEngineDraft: act.cancelEngineDraft,
+    applyWant: act.applyWant,
+    clearModelWant: act.clearModelWant,
   }
   const timingEl = (mode: 'simple' | 'detail') =>
-    drawCompactTiming(timingAct, ui, sPane, opt, u?.contextTokens ?? null, surface, cols - CARD_INSET, { ttl: ttlOf(u), measured: u?.cacheTtlMeasured === true, config: null }, mode, d.timingErr, d.open, d.auto, 'pane')
+    inPreview(() => drawCompactTiming(timingAct, ui, sPane, opt, u?.contextTokens ?? null, surface, cols - CARD_INSET, { ttl: ttlOf(u), measured: u?.cacheTtlMeasured === true, config: null }, mode, d.timingErr, d.open, d.auto, 'pane'))
   const allEl = drawAllSpend(ui, d.allLine)
   const refEl = d.mode === 'simple' ? null : drawReference(ui, u, allSums.length > 0 ? allSums[allSums.length - 1]! : null, nowMs, d.rateSince)
   const narrowCard = (key: 'ref' | 'all', title: string, hint: string | null, el: unknown) => {

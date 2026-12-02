@@ -81,9 +81,9 @@ export function costLineEl(ui: Ui, c: CardCalc, u: Usage | null, soonLeft: numbe
         </Text>
         <Text dimColor>{' · '}</Text>
         <Text bold color="warning">
-          {L(`${fmtTokens(soonLeft)} 뒤 Claude 가 스스로 압축합니다.`, `Claude compacts on its own in ${fmtTokens(soonLeft)}.`)}
+          {soonLeft <= 0 ? L('기본 오토 컴팩트 크기를 넘었습니다.', 'Past the auto-compact size.') : L(`${fmtTokens(soonLeft)} 뒤 기본 오토 컴팩트가 걸립니다.`, `Claude compacts on its own in ${fmtTokens(soonLeft)}.`)}
         </Text>
-        <Text>{L(' 지금 하면 진행 내용을 먼저 기록하고 컴팩트합니다.', ' Compact now and your progress is saved first.')}</Text>
+        <Text>{L(' 지금 하면 진행 내용을 저장하고 컴팩트합니다.', ' Compact now and your progress is saved first.')}</Text>
       </Text>
     )
   }

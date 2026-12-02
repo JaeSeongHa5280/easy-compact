@@ -70,10 +70,11 @@ import {
   guessTtl,
   cacheRankOf,
   modelName,
+  CURRENT_MODELS,
 } from './cost'
 import type { CompactCalib, CompactMix, RetroCompacts, SpendDays } from './cost'
 import { ARRIVE_SETTLE_MS, clearArrival, drawingBar, endFlash, FLASH_STEP_MS, markArrival, noteRank, stepFlash, takeArrival } from './flash'
-import { BAND_PARTS, isSlim, parseSlim, slimCustom, spendOf, PARTS, setPart, parsePartKey, parsePartLevel, partName, levelName, slimViewOf, bandModeName, bandPartName, bandShowMode, bandShowOf, bandStateText, chooseScreen, editView, hiddenNote, isViewPart, HIDDEN_NOTE_MS, parseScreen, screenName, setFolded, viewOf, paneAutoUse, paneSyncUse, revealLabel, revealName, setBandShow, chooseTidy, isAutoWord, parseOnOff, DEFAULT_SETTINGS, normalizeSettings, NEW_INSTALL_SCREEN, UPDATE_SCREEN, paneModeName, paneModeOf, parseBandMode, parseBandPart, parseMinutes, parseTokens, setBandPart, setCompactAt, setFollow, setRange, setTidyCustom, thresholdsOf, tidyStyles, tidyBody, usesCustom, setCompactCustom, setContextWindow, setEngineAuto, autoZone, engineAutoNow, engineWindows } from './settings'
+import { BAND_PARTS, isSlim, parseSlim, slimCustom, spendOf, PARTS, setPart, parsePartKey, parsePartLevel, partName, levelName, slimViewOf, bandModeName, bandPartName, bandShowMode, bandShowOf, bandStateText, chooseScreen, editView, hiddenNote, isViewPart, HIDDEN_NOTE_MS, parseScreen, screenName, setFolded, viewOf, paneAutoUse, paneSyncUse, revealLabel, revealName, setBandShow, chooseTidy, isAutoWord, parseOnOff, DEFAULT_SETTINGS, normalizeSettings, NEW_INSTALL_SCREEN, UPDATE_SCREEN, paneModeName, paneModeOf, parseBandMode, parseBandPart, parseMinutes, parseTokens, setBandPart, setCompactAt, setFollow, setRange, setTidyCustom, thresholdsOf, tidyStyles, tidyBody, usesCustom, setCompactCustom, setContextWindow, setEngineAuto, autoZone, engineAutoNow, SEEN_CTX_MAX, engineWindowIsGuess, engineWindows, snapEngineWindow, contextWindowNow } from './settings'
 import {
   baseOfCategories,
   fitsBelow,
@@ -94,7 +95,7 @@ import type { Tokens } from './cost'
 import { APP_MIN_USD, agentPart, agentSum, attachHead, continuedName, ctxNumText, setPctWindow, effortSplit, PLUGIN_SENT, promptHead, stepLabel, paneTitle } from './text'
 import type { AttachCounts } from './text'
 import { kindDirect, kindTidy, compactKindOf, markGo, tidyPrompt, compactKeep, directKeep, tidyVerdict, autoTurnOf, autoSavePrompt, autoContinuePrompt, autoCompactKeep, kindAuto, kindAutoSave, isAutoSaveKind, kindClearSave, isClearSaveKind, isClearSavePrompt, clearSavePrompt, clearVerdict, markClearGo } from './tidy'
-import { autoBarTip, autoChipText, autoDraftNote, autoFromStore, autoKey, autoLossOf, autoNoteText, autoStep, autoToggleNote, engineChangeText, freshAuto, isAutoActive, lineLeft } from './auto'
+import { autoBarTip, autoChipText, autoDraftNote, autoFromStore, autoKey, autoLossOf, autoNoteText, autoStep, autoToggleNote, engineChangeText, freshAuto, isAutoActive, lineLeft, ruleWindowOf } from './auto'
 import type { EngineChange } from './auto'
 import type { AutoAction, AutoEvent, AutoFacts, AutoMachine } from './auto'
 import { drawAutoNote } from './ui-auto'
@@ -119,7 +120,7 @@ import { foldsInBand, isVscodeSession, paneIsCondensed, paneYieldsToCard, slimIn
 import type { Lang } from './i18n'
 import { changeRange, changelogItems, changelogVersionsBetween, engineBelow, installedFrom, marketVersionOf, MIN_ENGINE, pluginDataId, syncedFrom, versionGt } from './paths'
 import type { AutoPaneActions, AutoPaneInfo, SettingsActions, SettingsTab } from './ui-settings'
-import type { AutoZone } from './settings'
+import type { AutoZone, EngineAuto } from './settings'
 import { advisorCallsOf, advisorModelSum, agentRunFromText, cellScopeOf, fillAdvisorModels, foldOlder, nextEffortOutput, nextQuestionCells, nextSwitches, NO_OLDER, olderFromRebuilt, olderOf, parseTurnsFile, parseTurnsOlder, serializeTurns, TURNS_KEEP, trimDetails, turnsFromRecords, withAdvisorModelsUpTo, withAdvisorStep, withAgentStep, withAppStep, withCellScopes } from './turns'
 import { AFTER_KEY, FIXED_KEY, SHARED_KEY, AGENT_LIST_TRIES, AGENT_QUIET_MS, APPLY_TOTAL_MS, APP_FIX_MS, CARDS_OPEN_DEFAULT, CHECK_TOTAL_MS, CTX_RANK, DIAG_CLOSED, GAUGE_NOTE_KEY, GAUGE_NOTE_MS, GAUGE_SHRINK_MS, KEPT_KEY, LEDGER_COMPACTS_MAX, LIMITS_FILE, MIX_KEY, OLD_DEFAULT_RANGE, OUTPUT_KEY, PANE, PANE_AUTO_KEEP, PANE_AUTO_KEY, PANE_EVENT_KEY, PANE_MODE_KEY, PER_Q_MIN, PER_Q_WINDOW, READ_LIMIT, SAVE_KEEP, SEEN_VERSION_KEY, SETTINGS_OPEN_DEFAULT, SPEND_RETRY_MS, SUMMARY_KEY, UPDATE_GRACE_MS, UPDATE_IDLE, URGENCY_RANK, agentInfo, freshestLimits, listedAgents, paneLog, parseSharedLimits, sessRankOf, spendColors } from './state'
 import type { PaneEvent, Urgency } from './state'
@@ -1116,12 +1117,16 @@ async function storedCount($: EngineInterface, key: string): Promise<number | nu
   }
 }
 
-function applyEngineLine($: EngineInterface, b: { autoCompactThreshold?: number; isAutoCompactEnabled?: boolean; rawMaxTokens?: number; autocompactSource?: string } | undefined): void {
+function applyEngineLine($: EngineInterface, b: { autoCompactThreshold?: number; isAutoCompactEnabled?: boolean; rawMaxTokens?: number; autocompactSource?: string; totalTokens?: number; model?: string } | undefined): void {
   if (!b) return
   const isChanged = setEngineAuto(b.autoCompactThreshold, b.isAutoCompactEnabled, b.rawMaxTokens, b.autocompactSource)
   const e = engineAutoNow()
   setPctWindow(e.isKnown && e.isOn ? e.window : null)
-  if (isChanged) $.ui.invalidate('ui.render')
+  void seenTick($, b.totalTokens, b.model).catch(() => {})
+  if (isChanged) {
+    $.ui.invalidate('ui.render')
+    void wantTick($).catch(() => {})
+  }
 }
 
 async function readEngineLine($: EngineInterface): Promise<void> {
@@ -2541,11 +2546,11 @@ async function setAuto($: EngineInterface, fn: (a: AutoState) => AutoState): Pro
   return true
 }
 
-async function loadAuto($: EngineInterface): Promise<void> {
+async function loadAuto($: EngineInterface, isInteractive = true): Promise<void> {
   if ((await read($, auto)) !== null) return
   const nowMs = await $.clock.now()
   const stored = autoFromStore(await $.store.get(autoKey(await $.session.id())).catch(() => undefined), nowMs)
-  let isOn = false
+  let isOn = isInteractive && (await currentSettings($)).autoNew === true
   await update($, auto, prev => prev ?? stored ?? freshAuto(isOn, nowMs))
 }
 
@@ -2566,24 +2571,213 @@ let engineChange: EngineChange | null = null
 let enginePending = false
 let canSetWindow = true
 
+let engineDraft: { model: string; value: number } | null = null
+let sliderRev = 0
+let sliderFault = false
+const SLIDER_KEY = 'engine-window-slider'
+
+let sliderModel = ''
+const wantNoticed = new Set<string>()
+
+function dropEngineDraft(): void {
+  engineDraft = null
+  sliderRev += 1
+}
+
+let otherWindows: { id: string; size: number | 'auto' | null }[] = []
+let otherWindowsAt = 0
+let topWindow: number | null = null
+const OTHER_WINDOWS_MS = 5_000
+
+async function readOtherWindows($: EngineInterface): Promise<void> {
+  try {
+    const nowMs = await $.clock.now()
+    if (otherWindowsAt > 0 && nowMs - otherWindowsAt < OTHER_WINDOWS_MS) return
+    otherWindowsAt = nowMs
+    const j = JSON.parse(await $.fs.read(`${await claudeHome($)}/settings.json`)) as { autoCompactWindow?: unknown; modelSettings?: Record<string, { autoCompactWindow?: unknown } | null> } | null
+    const sizeOf = (w: unknown): number | 'auto' | null =>
+      w === 'auto' ? ('auto' as const) : typeof w === 'number' && Number.isFinite(w) && w > 0 ? w : typeof w === 'string' && /^\d+$/.test(w) ? Number(w) : null
+    const out: { id: string; size: number | 'auto' | null }[] = []
+    for (const [id, v] of Object.entries(j?.modelSettings ?? {})) out.push({ id, size: sizeOf(v?.autoCompactWindow) })
+    const top = sizeOf(j?.autoCompactWindow)
+    otherWindows = out
+    topWindow = typeof top === 'number' ? top : null
+  } catch {
+    otherWindows = []
+    topWindow = null
+  }
+}
+
+function savedWindowOf(key: string): number | 'auto' | null {
+  const own = otherWindows.find(o => modelKey(o.id) === key)?.size ?? null
+  return own !== null ? own : topWindow
+}
+
+const seenMemo = new Map<string, string>()
+let seenOk = true
+
+async function seenTick($: EngineInterface, total: number | undefined, model: string | undefined): Promise<void> {
+  if (!seenOk) return
+  const eng = engineAutoNow()
+  if (!eng.isKnown || !eng.isOn || eng.source !== 'auto' || engineWindowIsGuess()) return
+  if (typeof total !== 'number' || !Number.isFinite(total) || total >= SEEN_CTX_MAX) return
+  const ver = engineNow
+  const key = typeof model === 'string' ? modelKey(model) : ''
+  const mark = `${ver}:${eng.window}`
+  if (ver === null || key === '' || seenMemo.get(key) === mark) return
+  if (((await read($, settings)) ?? null) === null) return
+  let raw: unknown
+  try {
+    raw = await $.store.get(SETTINGS_KEY)
+  } catch {
+    return
+  }
+  if (raw === undefined || raw === null) return
+  const s = normalizeSettings(raw)
+  seenMemo.set(key, mark)
+  const had = s.engineSeen[key]
+  if (had !== undefined && had.window === eng.window && had.engine === ver) return
+  await saveSettings($, { ...s, engineSeen: { ...s.engineSeen, [key]: { window: eng.window, engine: ver } } })
+}
+
+async function setAllWindows($: EngineInterface, value: number | 'auto'): Promise<void> {
+  if (enginePending) return
+  const model = (await read($, usage))?.model ?? ((await $.session.model().catch(() => '')) || '')
+  const key = model ? modelKey(model) : ''
+  otherWindowsAt = 0
+  await readOtherWindows($)
+  const s = await currentSettings($)
+  const ids = [...new Set([...CURRENT_MODELS, ...otherWindows.map(o => modelKey(o.id)), ...Object.keys(s.engineWant)])].filter(id => id !== '' && id !== key)
+  const next = { ...s.engineWant }
+  for (const id of ids) {
+    const saved = savedWindowOf(id)
+    const isSame = value === 'auto' ? saved === null || saved === 'auto' : saved === value
+    if (isSame) delete next[id]
+    else next[id] = value
+  }
+  if (key !== '') delete next[key]
+  await saveSettings($, { ...s, engineWant: next })
+  dropEngineDraft()
+  $.ui.invalidate('ui.render')
+  await setEngineWindow($, value)
+}
+
 async function autoInfoOf($: EngineInterface): Promise<AutoPaneInfo> {
   const z = await zoneNow($)
   const model = (await read($, usage))?.model ?? ((await $.session.model().catch(() => '')) || '')
+  await readOtherWindows($)
+  const s = await currentSettings($)
+  const modelId = model ? modelKey(model) : ''
+  sliderModel = model
+  if (engineDraft !== null && engineDraft.model !== model) dropEngineDraft()
+  const eng = engineAutoNow()
+  const opt = await read($, optimal)
+  const after = opt?.inputs?.after ?? null
+  const savedOf = savedWindowOf
+  const baseOf = (id: string) => {
+    const seen = s.engineSeen[id]
+    if (seen !== undefined && seen.engine === engineNow) return seen.window
+    return CURRENT_MODELS.includes(id) ? ruleWindowOf(engineNow) : null
+  }
+  const ids = [...new Set([...CURRENT_MODELS, ...otherWindows.map(o => modelKey(o.id)), ...Object.keys(s.engineWant)])].filter(id => id !== '' && id !== modelId)
   return {
     isOn: isAutoActive(await read($, auto)),
+    isNewOn: s.autoNew === true,
     zone: { start: z.start, end: z.end },
     isSmall: await isSmallWindow($, z),
     margin: z.margin,
-    engine: engineAutoNow(),
+    engine: eng,
     model: model ? modelName(model) : L('이 모델', 'this model'),
+    modelId,
+    models: ids.map(id => ({ id, name: modelName(id), saved: savedOf(id), want: s.engineWant[id] ?? null, base: baseOf(id) })),
+    isGuess: engineWindowIsGuess(),
+    want: wantNow(s.engineWant[modelId], eng),
+    smallBelow: after !== null && opt?.src.after !== 'guess' && eng.isKnown ? after * LITTLE_SHRINK : null,
     windows: engineWindows(),
     canSet: canSetWindow,
     isPending: enginePending,
     change: engineChange !== null && engineChange.model === model ? engineChange : null,
+    draft: engineDraft?.value ?? null,
+    rev: sliderRev,
+    canSlide: !sliderFault,
   }
 }
 
+function takeSlide($: EngineInterface, data: unknown): void {
+  const posted = data !== null && typeof data === 'object' ? (data as { slide?: unknown }).slide : undefined
+  const eng = engineAutoNow()
+  const isOpen = !enginePending && eng.isOn && eng.source !== 'env' && canSetWindow && !sliderFault
+  const value = isOpen ? snapEngineWindow(posted) : null
+  if (value === null || value !== posted) sliderRev += 1
+  if (value !== null) engineDraft = eng.window === value ? null : { model: sliderModel, value }
+  $.ui.invalidate('ui.render')
+}
+
+function wantNow(w: number | 'auto' | undefined, eng: EngineAuto): number | 'auto' | null {
+  if (w === undefined || !eng.isOn || eng.source === 'env') return null
+  if (w === 'auto') return eng.source === 'settings' ? 'auto' : null
+  const v = Math.min(w, contextWindowNow())
+  return eng.source === 'settings' && eng.window === v ? null : v
+}
+
+async function dropWant($: EngineInterface, model: string): Promise<void> {
+  const key = model ? modelKey(model) : ''
+  const s = await currentSettings($)
+  if (key === '' || s.engineWant[key] === undefined) return
+  const next = { ...s.engineWant }
+  delete next[key]
+  await saveSettings($, { ...s, engineWant: next })
+  $.ui.invalidate('ui.render')
+}
+
+async function setModelWant($: EngineInterface, id: string, value: number | 'auto' | null): Promise<void> {
+  const key = modelKey(id)
+  if (key === '') return
+  const s = await currentSettings($)
+  const saved = savedWindowOf(key)
+  const isSame = value === null || (value === 'auto' ? saved === null || saved === 'auto' : saved === value)
+  const next = { ...s.engineWant }
+  if (isSame) delete next[key]
+  else next[key] = value
+  await saveSettings($, { ...s, engineWant: next })
+  $.ui.invalidate('ui.render')
+}
+
+async function applyWant($: EngineInterface): Promise<void> {
+  const model = (await read($, usage))?.model ?? ((await $.session.model().catch(() => '')) || '')
+  const w = wantNow((await currentSettings($)).engineWant[model ? modelKey(model) : ''], engineAutoNow())
+  if (w === null) return wantTick($)
+  dropEngineDraft()
+  await setEngineWindow($, w)
+  await wantTick($)
+}
+
+async function wantTick($: EngineInterface): Promise<void> {
+  const model = (await read($, usage))?.model ?? ((await $.session.model().catch(() => '')) || '')
+  const key = model ? modelKey(model) : ''
+  const want = (await currentSettings($)).engineWant[key]
+  const eng = engineAutoNow()
+  if (key === '' || want === undefined || !eng.isKnown || !eng.isOn || eng.source === 'env') return
+  const left = wantNow(want, eng)
+  if (left === null) return dropWant($, model)
+  if (wantNoticed.has(key)) return
+  wantNoticed.add(key)
+  const text = left === 'auto' ? L('기본값', 'the default') : fmtTokens(left)
+  $.ui.toast(L(`${modelName(model)} 의 최대 컨텍스트에 정해 둔 값이 있습니다(${text}) · 현황 › 컴팩트에서 [적용]`, `A max context value is waiting for ${modelName(model)} (${text}) · press Apply in Overview › Compact`), { timeoutMs: 8000 })
+}
+
+async function applyEngineDraft($: EngineInterface): Promise<void> {
+  const d = engineDraft
+  dropEngineDraft()
+  $.ui.invalidate('ui.render')
+  if (d === null) return
+  const model = (await read($, usage))?.model ?? ((await $.session.model().catch(() => '')) || '')
+  if (d.model !== model) return
+  await setEngineWindow($, d.value)
+}
+
 async function setEngineWindow($: EngineInterface, value: number | 'auto', isUndo = false): Promise<void> {
+  otherWindowsAt = 0
   const before = engineAutoNow()
   if (enginePending || before.source === 'env' || !before.isOn) return
   const from: number | 'auto' = before.source === 'settings' ? before.window : 'auto'
@@ -2592,7 +2786,7 @@ async function setEngineWindow($: EngineInterface, value: number | 'auto', isUnd
   const name = model ? modelName(model) : L('이 모델', 'this model')
   enginePending = true
   $.ui.invalidate('ui.render')
-  if ((await read($, live)) !== null) $.ui.toast(L('답이 끝나면 자동 압축 크기를 바꿉니다', 'The auto-compact size changes when this answer ends'))
+  if ((await read($, live)) !== null) $.ui.toast(L('답이 끝나면 최대 컨텍스트를 바꿉니다', 'The auto-compact size changes when this answer ends'))
   let reply = ''
   let isRun = true
   try {
@@ -2610,11 +2804,12 @@ async function setEngineWindow($: EngineInterface, value: number | 'auto', isUnd
   const isSet = isRun && (value === 'auto' ? after.source !== 'settings' : after.source === 'settings' && after.window === value)
   if (isSet) {
     engineChange = isUndo ? null : { model, from, to: value }
+    await dropWant($, model)
     $.ui.toast(engineChangeText(name, value, after.window, isUndo))
   } else if (isRun) {
-    $.ui.toast(L(`자동 압축 크기를 바꾸지 못했습니다${reply ? ` · ${reply}` : ''}`, `Could not change the auto-compact size${reply ? ` · ${reply}` : ''}`), { timeoutMs: 8000 })
+    $.ui.toast(L(`최대 컨텍스트를 바꾸지 못했습니다${reply ? ` · ${reply}` : ''}`, `Could not change the auto-compact size${reply ? ` · ${reply}` : ''}`), { timeoutMs: 8000 })
   } else {
-    $.ui.toast(L('여기서는 자동 압축 크기를 바꾸지 못했습니다. Claude 설정의 Auto-compact window 또는 /autocompact 로 바꿉니다', 'Could not change the auto-compact size from here. Use Auto-compact window in Claude settings, or /autocompact'), { timeoutMs: 8000 })
+    $.ui.toast(L('여기서는 최대 컨텍스트를 바꾸지 못했습니다. Claude 설정의 Auto-compact window 또는 /autocompact 로 바꿉니다', 'Could not change the auto-compact size from here. Use Auto-compact window in Claude settings, or /autocompact'), { timeoutMs: 8000 })
   }
   await applyThresholds($)
   $.ui.invalidate('ui.render')
@@ -2623,10 +2818,10 @@ async function setEngineWindow($: EngineInterface, value: number | 'auto', isUnd
 async function enableEngineAuto($: EngineInterface): Promise<void> {
   try {
     const out = await $.config.set({ key: 'autoCompact', value: true })
-    if (out.deny !== undefined) $.ui.toast(L(`자동 압축을 켜지 못했습니다 · ${out.deny}`, `Could not turn auto-compact on · ${out.deny}`), { timeoutMs: 8000 })
+    if (out.deny !== undefined) $.ui.toast(L(`기본 오토 컴팩트를 켜지 못했습니다 · ${out.deny}`, `Could not turn auto-compact on · ${out.deny}`), { timeoutMs: 8000 })
   } catch (err) {
     log($, `autoCompact set failed — ${String(err)}`)
-    $.ui.toast(L('여기서는 자동 압축을 켜지 못했습니다. Claude 설정의 Auto-compact 에서 켭니다', 'Could not turn auto-compact on from here. Turn on Auto-compact in Claude settings'), { timeoutMs: 8000 })
+    $.ui.toast(L('여기서는 기본 오토 컴팩트를 켜지 못했습니다. Claude 설정의 Auto-compact 에서 켭니다', 'Could not turn auto-compact on from here. Turn on Auto-compact in Claude settings'), { timeoutMs: 8000 })
   }
   for (const ms of [500, 1500]) $.clock.after(ms, () => void readEngineLine($))
 }
@@ -3266,8 +3461,24 @@ function settingsActs($: EngineInterface): SettingsActions {
 function autoPaneActs($: EngineInterface): AutoPaneActions {
   return {
     setAuto: isOn => void setAutoOn($, isOn),
-    setEngineWindow: value => void setEngineWindow($, value),
-    undoEngineWindow: () => void (engineChange ? setEngineWindow($, engineChange.from, true) : Promise.resolve()),
+    setAutoNew: isOn => void (async () => saveSettings($, { ...(await currentSettings($)), autoNew: isOn }))().catch(() => {}),
+    setEngineWindow: value => {
+      dropEngineDraft()
+      void setEngineWindow($, value)
+    },
+    undoEngineWindow: () => {
+      dropEngineDraft()
+      void (engineChange ? setEngineWindow($, engineChange.from, true) : Promise.resolve())
+    },
+    applyEngineDraft: () => void applyEngineDraft($),
+    cancelEngineDraft: () => {
+      dropEngineDraft()
+      $.ui.invalidate('ui.render')
+    },
+    setModelWant: (id, value) => void setModelWant($, id, value).catch(() => {}),
+    setAllWindows: value => void setAllWindows($, value).catch(() => {}),
+    clearModelWant: id => void setModelWant($, id, null).catch(() => {}),
+    applyWant: () => void applyWant($).catch(() => {}),
     enableEngineAuto: () => void enableEngineAuto($),
   }
 }
@@ -3355,13 +3566,20 @@ async function flushTidyDrafts($: EngineInterface): Promise<boolean> {
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
+    wantNoticed.clear()
+    seenMemo.clear()
+    seenOk = (e as { isInteractive?: unknown }).isInteractive !== false
     await ensureLang($)
     await healCompacting($, 'the plugin loaded').catch(() => {})
     await checkEngine($)
     gaugeNote = await prepareGaugeNote($).catch(() => false as const)
     await refreshUsage($, { categories: false, pushHistory: false, line: true })
     await loadSettings($)
-    await loadAuto($).catch(() => {})
+    otherWindowsAt = 0
+    dropEngineDraft()
+    sliderFault = false
+    await wantTick($).catch(() => {})
+    await loadAuto($, (e as { isInteractive?: unknown }).isInteractive !== false).catch(() => {})
     await syncStatusLine($).catch(() => {})
     paneStartAt = await $.clock.now()
     await autoOpenPane($).catch(() => {})
@@ -3743,6 +3961,10 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e))
 
   on('ui.message', async ($, e, next) => {
+    if (e.module.endsWith('slider.tsx') && e.element === SLIDER_KEY) {
+      takeSlide($, e.data)
+      return {}
+    }
     if (!e.module.endsWith('switch.tsx') || !e.element.startsWith('sw-')) return next(e)
     const id = e.element.slice(3)
     const s = await currentSettings($)
@@ -3787,6 +4009,15 @@ export const register: Register = on => {
         return next(e)
     }
     return { props: { on: isOn, disabled: false } }
+  })
+
+  on('ui.fault', async ($, e, next) => {
+    if (e.module.endsWith('slider.tsx') && !sliderFault) {
+      sliderFault = true
+      dropEngineDraft()
+      log($, `slider fault — ${e.phase}: ${e.reason}`)
+    }
+    return next(e)
   })
 
 

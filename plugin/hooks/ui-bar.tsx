@@ -238,7 +238,7 @@ export function drawBar(ui: Ui, e: BarEvent, d: BarData, act: BarActions) {
       : L(`컨텍스트 ${ctxNumText(u.contextTokens, u.window, sNow.ctxUnit)} · 컴팩트 기준 ${rangeNumText(thr, u.window, sNow.ctxUnit)}`, `Context ${ctxNumText(u.contextTokens, u.window, sNow.ctxUnit)} · compact at ${rangeNumText(thr, u.window, sNow.ctxUnit)}`)
     : null
   const lineLeftNow = d.auto?.left ?? null
-  const ctxTip = ctxTipBase !== null && lineLeftNow !== null ? L(`${ctxTipBase} · 자동 압축까지 ${fmtTokens(lineLeftNow)}`, `${ctxTipBase} · ${fmtTokens(lineLeftNow)} to auto-compact`) : ctxTipBase
+  const ctxTip = ctxTipBase !== null && lineLeftNow !== null ? (lineLeftNow <= 0 ? L(`${ctxTipBase} · 기본 오토 크기를 넘음`, `${ctxTipBase} · past auto-compact`) : L(`${ctxTipBase} · 기본 오토까지 ${fmtTokens(lineLeftNow)}`, `${ctxTipBase} · ${fmtTokens(lineLeftNow)} to auto-compact`)) : ctxTipBase
   const tipLines = (state: string): string[] => [state]
   const compactText =
     shownLevel === 'cut'
@@ -300,7 +300,7 @@ export function drawBar(ui: Ui, e: BarEvent, d: BarData, act: BarActions) {
   const gaugePx = gaugeWidth(gaugeShapeNow(), 16)
   const ICON_W = isTerm ? 0 : Math.ceil(gaugePx / CH_PX) + 1
   const levelWord = shownLevel === 'cut' ? (isRange ? L('늦어짐', 'Overdue') : L('컴팩트 권장', 'Compact advised')) : shownLevel === 'warn' ? (isRange ? L('컴팩트할 때', 'Time to compact') : L('곧 컴팩트할 때', 'Compact soon')) : ''
-  const stateWord = d.auto?.isSoon === true ? L('곧 자동 압축', 'Auto-compact soon') : levelWord
+  const stateWord = d.auto?.isSoon === true ? L('곧 기본 오토', 'Auto-compact soon') : levelWord
   const STATE_W = isTerm || !stateWord || mode === 'min' ? 0 : txtW(stateWord) + 1
   const paneName = L('컴팩트 패널', 'Compact pane')
   const winRestW = (isOneRow ? 0 : btnW('—') + 1) + btnW('✕')

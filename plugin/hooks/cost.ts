@@ -42,6 +42,8 @@ const PRICE_TABLE: PriceRow[] = [
   { match: /3-5-haiku/, base: rates('Haiku 3.5', 0.8, 4, 0.08) },
 ]
 
+export const CURRENT_MODELS: readonly string[] = ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']
+
 const KNOWN_MODELS = new Set([
   'fable-5-2',
   'fable-5-1',
@@ -87,7 +89,7 @@ export function priceWarnings(model: string | null | undefined, window: number |
     out.push(L('가격표에 없는 모델이라 금액이 맞지 않을 수 있습니다. 다음 버전에서 반영할 예정입니다', 'This model isn’t in the price table, so prices may be off. A later version will fix it'))
   }
   if (typeof window === 'number' && window > 1_000_000) {
-    out.push(L('최대 컨텍스트 양이 바뀌어 금액이 맞지 않을 수 있습니다. 다음 버전에서 반영할 예정입니다', 'The maximum context size changed, so prices may be off. A later version will fix it'))
+    out.push(L('모델 한도(컨텍스트 창)가 바뀌어 금액이 맞지 않을 수 있습니다. 다음 버전에서 반영할 예정입니다', 'The maximum context size changed, so prices may be off. A later version will fix it'))
   }
   return out
 }

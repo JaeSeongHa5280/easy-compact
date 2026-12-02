@@ -9,7 +9,7 @@
       "name": "easy-compact",
       "source": "./plugin",
       "description": "The Easy Compact bar above the input and the Easy Compact pane for Claude Code: live context, cost and plan limits, when to compact, a one-click Easy Compact that saves before compacting, and an optional Easy Auto that saves and compacts for you before Claude Code auto-compacts. Requires Claude Code 2.1.295+.",
-      "version": "2.0.0"
+      "version": "2.0.1"
     }
   ]
 }

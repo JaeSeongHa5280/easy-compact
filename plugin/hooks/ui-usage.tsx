@@ -472,7 +472,7 @@ export function drawFlow(
   const nowCtx = u && u.contextTokens > 0 ? u.contextTokens : flow.points[n - 1]!.ctx
   const extraLevel = levelOf(nowCtx)
   const num = (v: number) => ctxNumText(v, u?.window ?? contextWindowNow(), ctxUnitNow())
-  const stateNote =
+  const rangeNote =
     extraLevel === 'ok'
       ? L(
           `${num(applied.ctxWarn)}부터 ${fillWord.warn} · ${num(applied.ctxWarn - nowCtx)} 남음`,
@@ -481,6 +481,7 @@ export function drawFlow(
       : extraLevel === 'warn'
         ? L(`${num(applied.ctxCut)} 전에 · ${num(applied.ctxCut - nowCtx)} 남음`, `before ${num(applied.ctxCut)} · ${num(applied.ctxCut - nowCtx)} to go`)
         : L(`${num(applied.ctxCut)} 넘음 · 지금 ${num(nowCtx)}`, `past ${num(applied.ctxCut)} · now ${num(nowCtx)}`)
+  const stateNote = headNoteOf(rangeNote, nowCtx, extraLevel === 'ok' ? applied.ctxWarn : extraLevel === 'warn' ? applied.ctxCut : null, auto, num)
   const lastC = flow.compactions[flow.compactions.length - 1]
   const prev =
     u && lastC && lastC.index >= 2
@@ -491,8 +492,8 @@ export function drawFlow(
   const markNames = applied.isRange
     ? { warnName: L(`${num(applied.ctxWarn)} 컴팩트할 때`, `${num(applied.ctxWarn)} compact`), cutName: L(`${num(applied.ctxCut)} 늦어짐`, `${num(applied.ctxCut)} late`) }
     : { warnName: L(`${num(applied.ctxWarn)} 곧`, `${num(applied.ctxWarn)} soon`), cutName: L(`${num(applied.ctxCut)} 정한 크기`, `${num(applied.ctxCut)} set size`) }
-  const engLine = auto !== null && auto.engine.isOn && auto.engine.isKnown ? { at: auto.engine.line, name: L(`자동 압축 ${num(auto.engine.line)}`, `auto-compact ${num(auto.engine.line)}`) } : null
-  const autoZone = auto !== null && auto.isOn && auto.isSmall !== true ? { ...auto.zone, name: L(`먼저 기록 ${num(auto.zone.start)} · ${num(auto.zone.end)}`, `Save first ${num(auto.zone.start)} · ${num(auto.zone.end)}`) } : null
+  const engLine = auto !== null && auto.engine.isOn && auto.engine.isKnown ? { at: auto.engine.line, name: L(`기본 오토 ${num(auto.engine.line)}`, `auto-compact ${num(auto.engine.line)}`) } : null
+  const autoZone = auto !== null && auto.isOn && auto.isSmall !== true ? { ...auto.zone, name: L(`이지 오토 ${num(auto.zone.start)} · ${num(auto.zone.end)}`, `Easy Auto ${num(auto.zone.start)} · ${num(auto.zone.end)}`) } : null
   const timingExtra = engLine || autoZone ? { line: engLine, zone: autoZone } : null
   const timingH = timingHeight(timingExtra !== null)
   const pm = paneBarMotion
@@ -742,7 +743,7 @@ export function effectRow(
       {leadCell(ui, net, agoText(ef.event.atMs, nowMs), { ...g, leadW: g.leadW + 2 })}
       <Box flexDirection="column" flexShrink={1} minWidth={0}>
         <Text wrap="wrap">
-          <Text color="suggestion">{ef.event.trigger === 'auto' ? L('클로드 기본 자동 압축 ', "Claude's auto-compact ") : L('컴팩트 ', 'Compact ')}</Text>
+          <Text color="suggestion">{ef.event.trigger === 'auto' ? L('기본 오토 컴팩트 ', "Claude's auto-compact ") : L('컴팩트 ', 'Compact ')}</Text>
           <Text color={LEVEL_TEXT[levelOf(ef.event.before)]}>{fmtTokens(ef.event.before)}</Text>
           {after !== null || isLatest ? <Text dimColor> → </Text> : null}
           {after !== null ? <Text color="success">{fmtTokens(after)}</Text> : isLatest ? <Text dimColor>?</Text> : null}
@@ -850,7 +851,32 @@ function decideRow(ui: Ui, key: string, name: string, value: unknown, isStacked:
   )
 }
 
-export function drawEfficiency(ui: Ui, u: Usage, sums: readonly TurnSummary[], nowMs: number, inputs: CompactInputs, wrapW: number | null = null) {
+export function headNoteOf(
+  rangeNote: string,
+  ctx: number,
+  nextRange: number | null,
+  auto: { isOn: boolean; isSmall?: boolean; zone: { start: number; end: number }; engine: { line: number; isOn: boolean; isKnown?: boolean } } | null,
+  num: (v: number) => string,
+): string {
+  if (auto === null) return rangeNote
+  if (auto.isOn && auto.isSmall !== true) {
+    const z = auto.zone
+    if (ctx >= z.end) return L('이지 오토가 지금 멈추고 저장 · 컴팩트', 'Easy Auto pauses now, saves and compacts')
+    if (ctx >= z.start) return L('이 답이 끝나면 이지 오토가 저장하고 컴팩트', 'Easy Auto saves and compacts when this answer ends')
+    if (nextRange === null || z.start <= nextRange) return L(`${num(z.start - ctx)} 뒤 이지 오토가 저장하고 컴팩트`, `Easy Auto saves and compacts in ${num(z.start - ctx)}`)
+    return rangeNote
+  }
+  if (!auto.engine.isOn || auto.engine.isKnown !== true) return rangeNote
+  const line = auto.engine.line
+  const left = Math.max(0, line - ctx)
+  if (ctx >= line) return L(`기본 오토 ${num(line)} 넘음 · 곧 컴팩트될 수 있음`, `past auto-compact at ${num(line)} · it may compact soon`)
+  if (nextRange !== null && nextRange < line) return rangeNote
+  return left <= auto.zone.end - auto.zone.start
+    ? L(`곧 기본 오토 · ${num(left)} 남음 · 저장 없이 컴팩트`, `auto-compact soon · ${num(left)} to go · nothing saved`)
+    : L(`기본 오토 ${num(line)} 전에 · ${num(left)} 남음`, `before auto-compact at ${num(line)} · ${num(left)} to go`)
+}
+
+export function drawEfficiency(ui: Ui, u: Usage, sums: readonly TurnSummary[], nowMs: number, inputs: CompactInputs, wrapW: number | null = null, soonLeft: number | null = null) {
   const { Box, Text } = ui
   const ctx = u.contextTokens
   const r = ratesFor(u.model, ctx)
@@ -900,6 +926,18 @@ export function drawEfficiency(ui: Ui, u: Usage, sums: readonly TurnSummary[], n
       const costText = L(`컴팩트 한 번 ${approxUsd(pay.costUsd)}`, `one compact ${approxUsd(pay.costUsd)}`)
       const dot = (isFirst: boolean) => (isFirst ? null : <Text dimColor>{' · '}</Text>)
       const isStacked = decideStacked(wrapW)
+      if (soonLeft !== null) {
+        second = decideRow(
+          ui,
+          'eff-row',
+          L('지금 하면', 'Compact now'),
+          <Text wrap="wrap">
+            <Text bold color="warning">{soonLeft <= 0 ? L('기본 오토 컴팩트 크기를 넘었습니다.', 'Past the auto-compact size.') : L(`${fmtTokens(soonLeft)} 뒤 기본 오토 컴팩트가 걸립니다.`, `Claude auto-compacts in ${fmtTokens(soonLeft)}.`)}</Text>
+            <Text>{L(' 진행 내용을 저장하고 컴팩트합니다.', ' Your progress is saved first.')}</Text>
+          </Text>,
+          isStacked,
+        )
+      } else
       second = decideRow(ui, 'eff-row', L('지금 하면', 'Compact now'), fitLine(
         ui,
         [

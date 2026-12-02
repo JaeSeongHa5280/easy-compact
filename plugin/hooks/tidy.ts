@@ -12,7 +12,7 @@ export function kindTidy(): string {
 
 export function compactKindOf(trigger: string): string {
   return trigger === 'auto'
-    ? L('클로드 기본 자동 압축', "Claude's auto-compact")
+    ? L('기본 오토 컴팩트', "Claude's auto-compact")
     : trigger === 'manual'
       ? L('클로드 기본 compact', "Claude's compact")
       : L('컴팩트', 'Compact')
