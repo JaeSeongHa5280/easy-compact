@@ -1,7 +1,7 @@
 import type { ChangeGroup, CostShow, Optimal, ScreenView, Settings, Source, TidyStyleId, TtlConfig, UpdateState } from '../types'
 import { approxUsd, cacheWarnFor, fmtTokens, fmtUsd, fmtUsdRange, krwRateDate, krwRateText, modelName, ratesFor, rewriteAllUsd, SESSION_TEXT, thresholds, ttlName, writeRate } from './cost'
-import { isSlim, LAYOUTS, layoutName, layoutUse, PARTS, levelName, partName, partUse, setPart, BAND_MODES, BAND_PARTS, bandModeName, bandAutoUse, bandStateText, bandModeUse, bandPartName, bandShowOf, chooseScreen, editView, foldName, fmtUsd0, MONEY_COLOR_STEPS, nudgeSessionColor, paneAutoUse, paneSyncUse, infoName, infoUse, resetCustom, SCREEN_PRESETS, screenName, screenUse, screenStateText, setBandPart, setFolded, setLimits, viewOf, chooseTidy, customName, customUse, DEFAULT_SETTINGS, nudgeCache, CACHE_STEPS, CACHE_STEPS_5M, parseTokens, RANGE_BANDS, RANGE_ROWS, setCompactAt, thresholdsOf, TIDY_IDS, tidyStyles, tidySteps, usesCustom, BAND_ORDER_DEFAULT, moveEarlier, normalizeOrder, MONEY_ORDERS, moneyOf, withMoney, compactText, tidyBody, rangeBands, rangeRows, compactMax, contextWindowNow, autoCompactAt, revealWhere, RANGE_FLOOR, autoZoneOf, engineLineOf, engineWindowSteps, ENGINE_WINDOW_STEP, ENGINE_WINDOWS } from './settings'
-import type { EngineAuto, MoneyColorKey } from './settings'
+import { isSlim, LAYOUTS, layoutName, layoutUse, PARTS, levelName, partName, partUse, setPart, BAND_MODES, BAND_PARTS, bandModeName, bandAutoUse, bandStateText, bandModeUse, bandPartName, bandShowOf, chooseScreen, editView, foldName, fmtUsd0, MONEY_COLOR_STEPS, nudgeSessionColor, paneAutoUse, paneSyncUse, infoName, infoUse, resetCustom, SCREEN_PRESETS, screenName, screenUse, screenStateText, setBandPart, setFolded, setLimits, viewOf, chooseTidy, customName, customUse, DEFAULT_SETTINGS, nudgeCache, CACHE_STEPS, CACHE_STEPS_5M, parseTokens, RANGE_BANDS, RANGE_ROWS, setCompactAt, thresholdsOf, TIDY_IDS, tidyStyles, tidySteps, usesCustom, BAND_ORDER_DEFAULT, moveEarlier, normalizeOrder, MONEY_ORDERS, moneyOf, withMoney, compactText, tidyBody, rangeBands, rangeRows, compactMax, contextWindowNow, autoCompactAt, revealWhere, RANGE_FLOOR, autoZoneFor, engineLineOf, engineWindowSteps, ENGINE_WINDOW_STEP, ENGINE_WINDOW_MIN, AUTO_BUFFER, ENGINE_WINDOWS } from './settings'
+import type { AutoPick, EngineAuto, MoneyColorKey, ZoneHow } from './settings'
 import { penaltyAt, rangeThresholdsFor, thresholdsFor, WARN_RATIO } from './optimal'
 import { L } from './i18n'
 import type { Lang } from './i18n'
@@ -69,7 +69,9 @@ export type SettingsActions = {
 
 export type AutoPaneInfo = {
   isOn: boolean
-  zone: { start: number; end: number }
+  zone: { start: number; end: number; margin?: number }
+  zoneHow?: ZoneHow
+  pick?: AutoPick
   isSmall?: boolean
   margin?: number
   engine: EngineAuto
@@ -87,6 +89,9 @@ export type AutoPaneInfo = {
   draft?: number | null
   rev?: number
   canSlide?: boolean
+  setTarget?: string
+  setDraft?: number | null
+  setRev?: number
 }
 
 export type AutoPaneActions = {
@@ -101,6 +106,9 @@ export type AutoPaneActions = {
   setAllWindows?: (value: number | 'auto') => void
   clearModelWant?: (id: string) => void
   applyWant?: () => void
+  pickSetTarget?: (target: string) => void
+  applySetDraft?: () => void
+  cancelSetDraft?: () => void
 }
 
 export type SettingsTab = 'bar' | 'chip' | 'pane' | 'compact' | 'gen'
@@ -612,7 +620,7 @@ export function drawSettings(
   ]
 
   const zoneCard = plainCard(ui, 'set-zone', L('컴팩트 시점', 'When to compact'), [
-    drawCompactTiming({ save, sizeError: msg => act.sizeError?.(msg), toggle: act.toggleFold, setAuto: act.setAuto, setAutoNew: act.setAutoNew, setEngineWindow: act.setEngineWindow, undoEngineWindow: act.undoEngineWindow, enableEngineAuto: act.enableEngineAuto, applyEngineDraft: act.applyEngineDraft, cancelEngineDraft: act.cancelEngineDraft, setModelWant: act.setModelWant, setAllWindows: act.setAllWindows, clearModelWant: act.clearModelWant, applyWant: act.applyWant }, ui, s, opt, ctxNow, surface, cols === null ? null : cols - CARD_INSET, cache, 'simple', sizeErr, open, auto, 'settings'),
+    drawCompactTiming({ save, sizeError: msg => act.sizeError?.(msg), toggle: act.toggleFold, setAuto: act.setAuto, setAutoNew: act.setAutoNew, setEngineWindow: act.setEngineWindow, undoEngineWindow: act.undoEngineWindow, enableEngineAuto: act.enableEngineAuto, applyEngineDraft: act.applyEngineDraft, cancelEngineDraft: act.cancelEngineDraft, setModelWant: act.setModelWant, setAllWindows: act.setAllWindows, clearModelWant: act.clearModelWant, applyWant: act.applyWant, pickSetTarget: act.pickSetTarget, applySetDraft: act.applySetDraft, cancelSetDraft: act.cancelSetDraft }, ui, s, opt, ctxNow, surface, cols === null ? null : cols - CARD_INSET, cache, 'simple', sizeErr, open, auto, 'settings'),
   ])
   const compactTab = [zoneCard, tidyNote, isLean ? null : cacheSection]
 
@@ -651,11 +659,12 @@ function canSlideOf(ui: Ui, R: AutoPaneInfo | null, mode: 'simple' | 'detail', w
 }
 
 function previewAuto(R: AutoPaneInfo, w: number): AutoPaneInfo {
-  const z = autoZoneOf(engineLineOf(w))
+  const z = autoZoneFor(engineLineOf(w), R.pick ?? null, R.smallBelow ?? null)
   return {
     ...R,
     engine: { ...R.engine, line: z.line, window: Math.min(w, contextWindowNow()), source: 'settings', isKnown: true },
-    zone: { start: z.start, end: z.end },
+    zone: { start: z.start, end: z.end, margin: z.margin },
+    zoneHow: z.how,
     margin: z.margin,
     isSmall: typeof R.smallBelow === 'number' ? z.start < R.smallBelow : R.isSmall,
   }
@@ -1431,19 +1440,7 @@ export function drawCompactTiming(
       </Box>
     ) : null
   const toDefaultText = L('기본값으로', 'Back to default')
-  const isPinned = curSize !== 'auto'
-  const sizeOpts = A
-    ? [
-        ...[...new Set([...A.windows, A.engine.window])]
-          .sort((x, y) => x - y)
-          .map(w => ({ value: String(w), label: !isPinned && A.isGuess === true && w === A.engine.window ? L(`약 ${fmtTokens(w)}`, `~${fmtTokens(w)}`) : fmtTokens(w) })),
-        ...(isPinned ? [{ value: 'auto', label: toDefaultText }] : []),
-      ]
-    : []
-  const slideHint =
-    onDesktop() && 'Client' in ui
-      ? L(' 현황 › 컴팩트 카드(자세히 보기)에서는 손잡이를 끌어 정할 수 있습니다.', " In the Overview tab's Compact card (Detailed view) you can drag a handle to set it.")
-      : ''
+  const defText = L('기본값', 'Default')
   const sizeState = A
     ? !A.engine.isOn
       ? L(
@@ -1451,8 +1448,8 @@ export function drawCompactTiming(
           'Auto-compact is off in Claude settings. Sessions with Easy Auto on still run, but nothing catches a miss.',
         )
       : L(
-          `기본 오토 컴팩트(Claude 앱의 「자동 압축」)가 걸리는 창입니다. 약 ${lineText}에 닿으면 컴팩트합니다. 게이지 · 분모 · 구간 목록 · 비용 표가 이 창을 따릅니다.${slideHint}`,
-          `Claude's auto-compact size. It compacts at about ${lineText}. The gauge, the denominator, the range list and the cost table follow this window.${slideHint}`,
+          `기본 오토 컴팩트(Claude 앱의 「자동 압축」)가 걸리는 창입니다. 모델마다 따로 정합니다. 이 세션의 게이지 · 분모 · 구간 목록 · 비용 표는 지금 모델(${A.model})의 값을 따릅니다.`,
+          `Claude's auto-compact size, set per model. In this session the gauge, the denominator, the range list and the cost table follow the value for the current model (${A.model}).`,
         )
     : ''
   const sizeFixed =
@@ -1464,135 +1461,223 @@ export function drawCompactTiming(
           ? L('여기서는 바꿀 수 없습니다. Claude 설정의 Auto-compact window 또는 /autocompact 로 바꿉니다.', 'It cannot be changed here. Use Auto-compact window in Claude settings, or /autocompact.')
           : null
   const canPick = A !== null && A.engine.isOn && A.engine.source !== 'env' && A.canSet
-  const nowInHead = narrowOf(ui) !== null
-  const nowSelect = A && canPick ? choiceControl(ui, 'engine-window-select', sizeOpts, String(A.engine.window), v => act.setEngineWindow?.(v === 'auto' ? 'auto' : Number(v))) : null
-  const sizeControl = A && canPick
-    ? nowInHead
-      ? [<Text key="eng-model">{modelTag}</Text>, nowSelect]
-      : null
-    : A
-    ? !A.engine.isOn
-      ? [
-          <Text key="eng-src">{L('Claude 설정', 'Claude settings')}</Text>,
-          <Text key="eng-off" color="warning">
-            {L('꺼짐', 'Off')}
-          </Text>,
-          <Button key="eng-on" label={L('켜기', 'Turn on')} variant="secondary" onPress={() => act.enableEngineAuto?.()} />,
-        ]
-      : A.engine.source === 'env'
-        ? [<Text key="eng-model">{modelTag}</Text>, <Text key="eng-env" dimColor>{L(`${fmtTokens(A.engine.window)} · 환경 변수로 고정`, `${fmtTokens(A.engine.window)} · fixed by an environment variable`)}</Text>]
-        : [<Text key="eng-model">{modelTag}</Text>, <Text key="eng-val">{fmtTokens(A.engine.window)}</Text>]
-    : null
-  const modelLine = (key: string, name: string, tags: unknown[], control: unknown, below: unknown[]) =>
-    isTerminal && canPick ? (
-      <Box key={key} flexDirection="column">
-        <Box key={`${key}-l`} columnGap={1}>
-          <Text>{name}</Text>
-          {tags}
-        </Box>
-        <Box key={`${key}-r`}>{control}</Box>
-        {below}
-      </Box>
-    ) : (
-    <Box key={key} flexDirection="column">
-      <Box key={`${key}-main`} columnGap={1} rowGap={0} alignItems="center" flexWrap="wrap" justifyContent="space-between">
-        <Box key={`${key}-l`} columnGap={1} alignItems="center" flexShrink={1} minWidth={0}>
-          <Text>{name}</Text>
-          {tags}
-        </Box>
-        <Box key={`${key}-r`} flexShrink={0}>
-          {control}
-        </Box>
-      </Box>
-      {below}
-    </Box>
-    )
-  const nowRow =
-    A && where === 'settings' && canPick && !nowInHead
-      ? modelLine(
-          'engine-model-now',
-          A.model,
-          [
+  type ModelRow = NonNullable<AutoPaneInfo['models']>[number]
+  const others: readonly ModelRow[] = A && where === 'settings' ? (A.models ?? []) : []
+  const T = R?.setTarget ?? ''
+  const tModel = T !== '' && T !== 'all' ? (others.find(m => m.id === T) ?? null) : null
+  const tKind: 'now' | 'all' | 'other' = T === 'all' ? 'all' : tModel !== null ? 'other' : 'now'
+  const savedText = (m: ModelRow) => (typeof m.saved === 'number' ? fmtTokens(m.saved) : typeof m.base === 'number' ? fmtTokens(m.base) : defText)
+  const shownOf = (m: ModelRow): number | null => (typeof m.want === 'number' ? m.want : m.want === 'auto' ? (m.base ?? null) : typeof m.saved === 'number' ? m.saved : (m.base ?? null))
+  const setSlide = where === 'settings' && R !== null && canPick && onDesktop() && 'Client' in ui && R.canSlide !== false && (tKind !== 'now' || slideSteps.length >= 2)
+  const tShown: number | null = R === null ? null : tKind === 'other' ? shownOf(tModel!) : R.engine.window
+  const tMax = tKind === 'now' ? (slideSteps[slideSteps.length - 1] ?? ENGINE_WINDOW_MIN) : ENGINE_WINDOWS[ENGINE_WINDOWS.length - 1]!
+  const rawSet = setSlide && R !== null && typeof R.setDraft === 'number' ? R.setDraft : null
+  const tPinVal: number | null =
+    tKind !== 'other' ? tShown : typeof tModel!.want === 'number' ? tModel!.want : tModel!.want === 'auto' ? null : typeof tModel!.saved === 'number' ? tModel!.saved : null
+  const tDraft = rawSet !== null && (tKind === 'all' || rawSet !== tPinVal) ? rawSet : null
+  const tVal = tDraft ?? (tKind === 'all' ? null : tShown)
+  const tName = tKind === 'all' ? L('모든 모델', 'All models') : tKind === 'other' ? tModel!.name : (R?.model ?? '')
+  const tLine = tVal === null ? null : tKind === 'now' ? engineLineOf(tVal) : Math.max(1, tVal - AUTO_BUFFER)
+  const tZone = tLine === null || R === null ? null : autoZoneFor(tLine, R.pick ?? null, tKind === 'now' ? (R.smallBelow ?? null) : null)
+  const tValText = tVal === null ? (tKind === 'all' ? '' : defText) : tKind === 'now' && tDraft === null ? realWinText : fmtTokens(tVal)
+  const tPreview =
+    tZone !== null && tLine !== null
+      ? L(
+          `기본 오토 ${fmtTokens(tLine)} · 이지 오토 ${fmtTokens(tZone.start)} · ${fmtTokens(tZone.end)}`,
+          `auto-compact at ${fmtTokens(tLine)} · Easy Auto ${fmtTokens(tZone.start)} · ${fmtTokens(tZone.end)}`,
+        )
+      : tKind === 'all'
+        ? setSlide
+          ? L('바를 놓은 값을 모든 모델에 정합니다', 'The value you drop the bar on is set for all models')
+          : L('값을 누르면 모든 모델에 정합니다', 'Press a value to set it for all models')
+        : ''
+  const setValue = (v: number | 'auto') => (tKind === 'now' ? act.setEngineWindow?.(v) : tKind === 'all' ? act.setAllWindows?.(v) : act.setModelWant?.(T, v))
+  const tPinned = tKind === 'now' ? curSize !== 'auto' : tKind === 'other' ? typeof tModel!.saved === 'number' && tModel!.want !== 'auto' : true
+  const setAutoBtn =
+    canPick && tDraft === null && tPinned && A?.isPending !== true ? <Button key="engine-set-auto" label={toDefaultText} variant="secondary" onPress={() => setValue('auto')} /> : null
+  const setHead = (
+    <Box key="engine-set-head" flexDirection="column">
+      <Box key="engine-set-head-top" columnGap={1} rowGap={0} alignItems="center" flexWrap="wrap" justifyContent="space-between">
+        <Box key="engine-set-head-l" columnGap={1} alignItems="center" flexShrink={1} minWidth={0}>
+          <Text bold>{tName}</Text>
+          {tKind === 'now' ? (
             <Text key="eng-now" dimColor>
               {L('지금 세션', 'this session')}
-            </Text>,
-            A.isPending ? (
-              <Text key="eng-wait" dimColor>
-                {L('바꾸는 중…', 'Changing…')}
-              </Text>
-            ) : null,
-          ].filter(x => x !== null),
-          nowSelect,
-          [wantLine, changeLine].filter(x => x !== null),
+            </Text>
+          ) : null}
+          {tKind === 'now' && A?.isPending === true ? (
+            <Text key="eng-wait" dimColor>
+              {L('바꾸는 중…', 'Changing…')}
+            </Text>
+          ) : null}
+          {tKind === 'other' && tModel!.want !== null ? (
+            <Text key="eng-set" color="warning">
+              {L('정해 둠', 'Waiting')}
+            </Text>
+          ) : null}
+          {tValText !== '' ? <Text bold>{tValText}</Text> : null}
+        </Box>
+        {setAutoBtn}
+      </Box>
+      {tPreview !== '' ? (
+        <Text key="engine-set-preview" dimColor wrap="wrap">
+          {tPreview}
+        </Text>
+      ) : null}
+    </Box>
+  )
+  const setCells = Math.max(20, Math.min(56, (cols ?? 56) - 4))
+  const setSliderEl =
+    setSlide && R !== null && 'Client' in ui ? (
+      <ui.Client
+        key="engine-set-slider"
+        module="./slider.tsx"
+        props={{
+          value: tDraft ?? tShown ?? tMax,
+          min: ENGINE_WINDOW_MIN,
+          max: tMax,
+          step: ENGINE_WINDOW_STEP,
+          cells: setCells,
+          rev: `${T}|${tShown}|${R.engine.source}|${R.model}|${R.setRev ?? 0}`,
+          disabled: R.isPending,
+          note: '',
+          labels: [],
+          lo: fmtTokens(ENGINE_WINDOW_MIN),
+          hi: fmtTokens(tMax),
+        }}
+        width={setCells}
+        height={2}
+      />
+    ) : null
+  const valList = !A
+    ? []
+    : tKind === 'now'
+      ? [...new Set([...A.windows, A.engine.window])].sort((x, y) => x - y)
+      : [...new Set([...ENGINE_WINDOWS, ...(tKind === 'other' && tShown !== null ? [tShown] : [])])].sort((x, y) => x - y)
+  const setVals =
+    canPick && !setSlide
+      ? segGroup(
+          ui,
+          'engine-set-vals',
+          valList.map(v => segButton(ui, `engine-set-val-${v}`, fmtTokens(v), tKind !== 'all' && v === tShown, () => setValue(v))),
         )
       : null
-  const modelOpts = (pinned: number | null, base: number | null) => [
-    ...[...new Set([...ENGINE_WINDOWS, ...(pinned !== null ? [pinned] : []), ...(base !== null ? [base] : [])])].sort((x, y) => x - y).map(w => ({ value: String(w), label: fmtTokens(w) })),
-    ...(pinned !== null ? [{ value: 'auto', label: toDefaultText }] : base === null ? [{ value: 'auto', label: L('기본값', 'Default') }] : []),
-  ]
-  const modelRows =
-    A && where === 'settings'
-      ? (A.models ?? []).map(m => {
-          const shown: number | 'auto' = m.want ?? m.saved ?? 'auto'
-          const pinned = typeof shown === 'number' ? shown : null
-          const base = m.base ?? null
-          const value = pinned !== null ? String(pinned) : base !== null ? String(base) : 'auto'
-          const shownText = pinned !== null ? fmtTokens(pinned) : base !== null ? fmtTokens(base) : L('기본값', 'Default')
-          const nowText = typeof m.saved === 'number' ? fmtTokens(m.saved) : base !== null ? fmtTokens(base) : L('기본값', 'default')
-          const toKo = m.want === 'auto' ? '기본값으로' : m.want !== null ? towardText(fmtTokens(m.want)) : ''
-          const toEn = m.want === 'auto' ? 'the default' : m.want !== null ? fmtTokens(m.want) : ''
-          return modelLine(
-            `engine-model-${m.id}`,
-            m.name,
-            m.want !== null
-              ? [
-                  <Text key="eng-set" color="warning">
-                    {L('정해 둠', 'Waiting')}
-                  </Text>,
-                ]
-              : [],
-            canPick ? (
-              choiceControl(ui, `engine-model-select-${m.id}`, modelOpts(pinned, base), value, v => act.setModelWant?.(m.id, v === 'auto' ? 'auto' : Number(v)))
-            ) : (
-              <Text dimColor>{shownText}</Text>
-            ),
-            m.want !== null
-              ? [
-                  <Box key={`engine-model-want-${m.id}`} columnGap={1} alignItems="center" flexWrap="wrap">
-                    <Text dimColor wrap="wrap">
-                      {L(`${m.name} 세션에서 [적용]을 누르면 ${toKo} 바뀝니다(지금 값 ${nowText})`, `Press Apply in a ${m.name} session to change it to ${toEn} (now ${nowText})`)}
-                    </Text>
-                    <Button key={`engine-model-clear-${m.id}`} label={L('지우기', 'Clear')} variant="secondary" onPress={() => act.clearModelWant?.(m.id)} />
-                  </Box>,
-                ]
-              : [],
+  const draftFrom =
+    tDraft === null
+      ? ''
+      : tKind === 'now'
+        ? `${realWinText} → ${fmtTokens(tDraft)}`
+        : tKind === 'other'
+          ? `${tPinVal !== null ? fmtTokens(tPinVal) : tShown !== null ? `${defText} ${fmtTokens(tShown)}` : defText} → ${fmtTokens(tDraft)}`
+          : L(`모든 모델 → ${fmtTokens(tDraft)}`, `All models → ${fmtTokens(tDraft)}`)
+  const draftApply =
+    tDraft === null
+      ? ''
+      : tKind === 'now'
+        ? L(`${towardText(fmtTokens(tDraft))} 적용`, `Apply ${fmtTokens(tDraft)}`)
+        : tKind === 'other'
+          ? L(`${towardText(fmtTokens(tDraft))} 정해 두기`, `Keep ${fmtTokens(tDraft)} waiting`)
+          : L(`모든 모델에 ${fmtTokens(tDraft)}`, `${fmtTokens(tDraft)} for all models`)
+  const draftNote = !R
+    ? ''
+    : tKind === 'now'
+      ? L(
+          `누르면 대화에 /autocompact 한 줄이 남고, ${R.model} 모델을 쓰는 세션이 모두 바뀝니다.`,
+          `Pressing it leaves one /autocompact line in the chat and changes every session on ${R.model}.`,
+        )
+      : tKind === 'other'
+        ? L(
+            `지금은 아무것도 바뀌지 않습니다. ${tName} 세션에서 [적용]을 눌러야 바뀝니다.`,
+            `Nothing changes now. It changes when you press Apply in a ${tName} session.`,
           )
-        })
-      : []
-  const modelsBlock =
-    nowRow !== null || modelRows.length > 0 ? (
-      <Box key="engine-models" flexDirection="column" paddingLeft={isTerminal ? 0 : 2}>
-        {nowRow !== null ? null : <Text dimColor>{L('다른 모델', 'Other models')}</Text>}
-        {nowRow}
-        {modelRows}
+        : L(
+            `${R.model} 모델은 바로 바뀌고, 나머지 모델은 정해 두기만 합니다. 그 모델을 쓰는 세션에서 [적용]을 눌러야 바뀝니다.`,
+            `${R.model} changes right away. The other models only keep the value waiting until you press Apply in a session on that model.`,
+          )
+  const draftOver = tDraft !== null && tKind !== 'other' && ctxNow !== null && ctxNow > 0 && ctxNow >= engineLineOf(tDraft)
+  const setDraftBand =
+    tDraft !== null ? (
+      <Box key="engine-set-draft" flexDirection="column" backgroundColor="userMessageBackground" paddingX={1} paddingY={0.4}>
+        <Box key="engine-set-draft-top" columnGap={1} rowGap={0} alignItems="center" flexWrap="wrap" justifyContent="space-between">
+          <Box key="engine-set-draft-what" columnGap={1} alignItems="center">
+            <Text color="warning" bold>
+              {L('적용 전', 'Not applied')}
+            </Text>
+            <Text>{draftFrom}</Text>
+          </Box>
+          <Box key="engine-set-draft-acts" columnGap={1} alignItems="center">
+            <Button key="engine-set-cancel" label={L('취소', 'Cancel')} variant="secondary" onPress={() => act.cancelSetDraft?.()} />
+            <Button key="engine-set-apply" label={draftApply} variant="primary" onPress={() => act.applySetDraft?.()} />
+          </Box>
+        </Box>
+        {dimLine('engine-set-draft-note', draftNote)}
+        {draftOver
+          ? dimLine(
+              'engine-set-over',
+              L(
+                `지금 컨텍스트(${fmtTokens(ctxNow!)})가 기본 오토(${fmtTokens(engineLineOf(tDraft))})보다 큽니다. 적용하면 곧바로 기본 오토 컴팩트(저장 없음)가 걸릴 수 있습니다.`,
+                `The context now (${fmtTokens(ctxNow!)}) is past auto-compact (${fmtTokens(engineLineOf(tDraft))}). Applying may trigger auto-compact right away, with nothing saved.`,
+              ),
+              'warning',
+            )
+          : null}
       </Box>
     ) : null
-  const bulkRow =
-    A && where === 'settings' && canPick ? (
-      <Box key="engine-bulk" flexDirection="column" paddingLeft={isTerminal ? 0 : 2}>
-        <Box key="engine-bulk-line" columnGap={1} rowGap={0} alignItems="center" flexWrap="wrap">
-          <Text>{L('모든 모델에', 'All models')}</Text>
-          {ENGINE_WINDOWS.map(v => (
-            <Button key={`engine-bulk-${v}`} label={fmtTokens(v)} variant="secondary" onPress={() => act.setAllWindows?.(v)} />
-          ))}
-          <Button key="engine-bulk-auto" label={toDefaultText} variant="secondary" dimColor onPress={() => act.setAllWindows?.('auto')} />
-        </Box>
-        <Text key="engine-bulk-note" dimColor wrap="wrap">
+  const otherWant =
+    tKind === 'other' && tModel!.want !== null && tDraft === null ? (
+      <Box key={`engine-model-want-${T}`} columnGap={1} alignItems="center" flexWrap="wrap">
+        <Text dimColor wrap="wrap">
           {L(
-            '지금 세션의 모델만 바로 바뀝니다. 다른 모델은 정해 두기만 하고, 그 모델을 쓰는 세션에서 [적용]을 눌러야 바뀝니다.',
-            "Only this session's model changes right away. Other models keep the value waiting until you press Apply in a session on that model.",
+            `${tName} 세션에서 [적용]을 누르면 ${tModel!.want === 'auto' ? '기본값으로' : towardText(fmtTokens(tModel!.want as number))} 바뀝니다(지금 값 ${savedText(tModel!)})`,
+            `Press Apply in a ${tName} session to change it to ${tModel!.want === 'auto' ? 'the default' : fmtTokens(tModel!.want as number)} (now ${savedText(tModel!)})`,
           )}
         </Text>
+        <Button key={`engine-model-clear-${T}`} label={L('지우기', 'Clear')} variant="secondary" onPress={() => act.clearModelWant?.(T)} />
+      </Box>
+    ) : null
+  const wantTail = (w: number | 'auto' | null) =>
+    w === null ? '' : L(` → ${w === 'auto' ? '기본값' : fmtTokens(w)} 정해 둠`, ` → ${w === 'auto' ? 'default' : fmtTokens(w)} waiting`)
+  const sumLine =
+    A && R && where === 'settings' && A.engine.isOn ? (
+      <Text key="engine-models-sum" dimColor wrap="wrap">
+        {[`${R.model} ${realWinText}${wantTail(wantVal)}`, ...others.map(m => `${m.name} ${savedText(m)}${wantTail(m.want)}`)].join(' · ')}
+      </Text>
+    ) : null
+  const hasFold = narrowOf(ui) !== null
+  const shownText = (m: ModelRow) => {
+    const v = shownOf(m)
+    return v !== null ? fmtTokens(v) : defText
+  }
+  const targetOpts = [
+    { value: 'all', label: L('모든 모델', 'All models') },
+    { value: 'now', label: A ? (hasFold ? `${A.model}${L('(지금)', ' (now)')} · ${realWinText}` : L(`${A.model} · 지금 세션`, `${A.model} · this session`)) : '' },
+    ...others.map(m => ({ value: m.id, label: hasFold ? `${m.name} · ${shownText(m)}` : m.name })),
+  ]
+  const sizeControl =
+    A && canPick
+      ? [choiceControl(ui, 'engine-target-select', targetOpts, tKind === 'now' ? 'now' : T, v => act.pickSetTarget?.(v))]
+      : A
+        ? !A.engine.isOn
+          ? [
+              <Text key="eng-src">{L('Claude 설정', 'Claude settings')}</Text>,
+              <Text key="eng-off" color="warning">
+                {L('꺼짐', 'Off')}
+              </Text>,
+              <Button key="eng-on" label={L('켜기', 'Turn on')} variant="secondary" onPress={() => act.enableEngineAuto?.()} />,
+            ]
+          : A.engine.source === 'env'
+            ? [
+                <Text key="eng-model">{modelTag}</Text>,
+                <Text key="eng-env" dimColor>
+                  {L(`${fmtTokens(A.engine.window)} · 환경 변수로 고정`, `${fmtTokens(A.engine.window)} · fixed by an environment variable`)}
+                </Text>,
+              ]
+            : [<Text key="eng-model">{modelTag}</Text>, <Text key="eng-val">{fmtTokens(A.engine.window)}</Text>]
+        : null
+  const setBlock =
+    A && where === 'settings' && canPick ? (
+      <Box key="engine-set" flexDirection="column" paddingLeft={isTerminal ? 0 : 2}>
+        {[setHead, setSliderEl, setVals, setDraftBand, tKind === 'now' ? wantLine : otherWant, changeLine].filter(x => x !== null)}
       </Box>
     ) : null
   const engineRow =
@@ -1601,16 +1686,17 @@ export function drawCompactTiming(
           'engine-window-pick',
           sizeName,
           L(
-            'Claude 설정의 Auto-compact window 와 같은 값입니다. 모델마다 따로 저장되고 그 모델을 쓰는 세션에 적용됩니다. 실제로 컴팩트가 걸리는 크기는 이 값보다 조금 앞입니다. 값을 정하지 않은 모델은 Claude Code 의 기본값을 따릅니다. 그 줄의 숫자는 그 모델 세션에서 본 값이고, 본 적이 없으면 Claude Code 문서의 기본값이라 실제와 다를 수 있습니다. 정한 값을 없애려면 목록 끝의 「기본값으로」를 고릅니다.',
-            'The same value as Auto-compact window in Claude settings. It is saved per model and applies to sessions on that model. Compaction actually starts a little before this value. A model with no value set follows the Claude Code default. The number on its row is the one seen in a session on that model, or the documented default if none was seen, so it may differ. To drop a value you set, pick Back to default at the end of the list.',
+            'Claude 설정의 Auto-compact window 와 같은 값입니다. 모델마다 따로 저장되고 그 모델을 쓰는 세션에 적용됩니다. 실제로 컴팩트가 걸리는 크기는 이 값보다 조금 앞입니다. 모델을 고르고 값을 정합니다. 지금 세션의 모델은 바로 바뀌고, 다른 모델은 정해 두기만 합니다. 그 모델을 쓰는 세션에서 [적용]을 눌러야 바뀝니다. 값을 정하지 않은 모델은 Claude Code 의 기본값을 따릅니다. 맨 아래 줄의 숫자는 그 모델 세션에서 본 값이고, 본 적이 없으면 Claude Code 문서의 기본값이라 실제와 다를 수 있습니다. 정한 값을 없애려면 「기본값으로」를 누릅니다.',
+            'The same value as Auto-compact window in Claude settings. It is saved per model and applies to sessions on that model. Compaction actually starts a little before this value. Pick a model and set a value. The model of this session changes right away; other models only keep the value waiting until you press Apply in a session on that model. A model with no value set follows the Claude Code default. The numbers on the bottom line are the ones seen in a session on each model, or the documented default if none was seen, so they may differ. To drop a value you set, press Back to default.',
           ),
           sizeControl,
-          sizeControl === null ? 0 : (canPick ? choiceW(sizeOpts.map(o => o.label)) : 14) + widthOf(modelTag, isTerminal) + 10,
+          sizeControl === null ? 0 : canPick ? choiceW(targetOpts.map(o => o.label)) + 2 : 14 + widthOf(modelTag, isTerminal) + 10,
           [
             dimLine('engine-window-desc', sizeState),
             sizeFixed ? dimLine('engine-window-fixed', sizeFixed) : null,
-            ...(canPick && !nowInHead ? [bulkRow] : [canPick ? bulkRow : null, wantLine, changeLine]),
-            modelsBlock,
+            setBlock,
+            ...(canPick ? [] : [wantLine, changeLine]),
+            sumLine,
           ].filter(x => x !== null),
         )
       : null
@@ -1635,6 +1721,56 @@ export function drawCompactTiming(
           ],
           choiceW([...newLabels]) + widthOf(allText, isTerminal) + 4,
           [],
+        )
+      : null
+  const pickNow = s.autoPick
+  const pickBase = L('기본 오토 바로 앞', 'Before auto-compact')
+  const pickBands = (() => {
+    const list = rangeBands().filter(([a]) => a >= RANGE_FLOOR)
+    if (pickNow === null || list.some(([a, b]) => a === pickNow.start && b === pickNow.end)) return list
+    return [...list, [pickNow.start, pickNow.end] as const].sort((x, y) => x[0] - y[0] || x[1] - y[1])
+  })()
+  const pickOpts = [{ value: 'base', label: pickBase }, ...pickBands.map(([a, b]) => ({ value: `${a}-${b}`, label: bandName(a, b) }))]
+  const zoneHow = A?.zoneHow ?? 'base'
+  const zoneHere = A ? L(`답이 끝났을 때 ${frontText}부터, 일하는 도중엔 ${backText}부터입니다.`, `from ${frontText} when an answer ends, from ${backText} mid-work.`) : ''
+  const zoneNote =
+    !A || isSmallWin
+      ? null
+      : zoneHow === 'out'
+        ? dimLine(
+            'auto-zone-now',
+            L(
+              `고른 구간이 이 세션(최대 컨텍스트 ${fmtTokens(A.engine.window)})에 맞지 않아 기본 오토 바로 앞에서 돕니다. ${zoneHere}`,
+              `The range you picked does not fit this session (max context ${fmtTokens(A.engine.window)}), so Easy Auto runs right before auto-compact: ${zoneHere}`,
+            ),
+            'warning',
+          )
+        : dimLine(
+            'auto-zone-now',
+            L(
+              `이 세션(최대 컨텍스트 ${fmtTokens(A.engine.window)})에서는 ${zoneHere}${zoneHow === 'cut' ? ` 구간 끝은 기본 오토(${lineText})에 맞춰 줄였습니다.` : ''}`,
+              `In this session (max context ${fmtTokens(A.engine.window)}): ${zoneHere}${zoneHow === 'cut' ? ` The end of the range is cut to fit auto-compact (${lineText}).` : ''}`,
+            ),
+          )
+  const zoneRow =
+    A && where === 'settings'
+      ? row(
+          'auto-zone-pick',
+          L('이지 오토 구간', 'Easy Auto range'),
+          L(
+            '이지 오토가 저장하고 컴팩트하기 시작하는 크기입니다. 구간의 앞은 답이 끝났을 때, 뒤는 일하는 도중에 시작하는 자리입니다. 모든 세션에 적용하고, 세션마다 최대 컨텍스트에 맞춰 줄입니다. 일하는 도중의 자리는 기본 오토 컴팩트보다 여유(최대 5만)만큼 앞을 넘지 않고, 구간이 그 뒤에서 시작하면 「기본 오토 바로 앞」으로 돕니다. 「기본 오토 바로 앞」은 최대 컨텍스트에서 계산한 자리입니다.',
+            'The size at which Easy Auto starts to save and compact. The start of the range applies when an answer ends, the end applies mid-work. It applies to all sessions and is cut to fit each session’s max context: the mid-work point never goes past a margin (up to 50k) before auto-compact, and a range that starts after that runs as "Right before auto-compact". "Right before auto-compact" is the position computed from the max context.',
+          ),
+          [
+            <Text key="auto-zone-all">{allText}</Text>,
+            choiceControl(ui, 'auto-zone-select', pickOpts, pickNow === null ? 'base' : `${pickNow.start}-${pickNow.end}`, v => {
+              if (v === 'base') return act.save({ ...s, autoPick: null })
+              const [a, b] = v.split('-').map(Number)
+              if (a && b) act.save({ ...s, autoPick: { start: a, end: b } })
+            }),
+          ],
+          choiceW(pickOpts.map(o => o.label)) + widthOf(allText, isTerminal) + 1,
+          [zoneNote].filter(x => x !== null),
         )
       : null
   const leftText = A && A.engine.isOn && hasCtx ? gap(ctxNow!, A.engine.line) : null
@@ -1716,15 +1852,16 @@ export function drawCompactTiming(
         {changeLine}
       </Box>
     ) : null
-  const newIndented =
-    newRow !== null && !isTerminal ? (
-      <Box key="auto-new-indent" flexDirection="column" paddingLeft={2}>
-        {newRow}
-      </Box>
-    ) : (
-      newRow
-    )
-  const head = A && where === 'settings' ? [engineRow, modeRow, newIndented, rows[0], lateLine] : [maxLine, modeRow, rows[0], lateLine]
+  const subRows = [zoneRow, newRow].filter(x => x !== null)
+  const subEls =
+    subRows.length > 0 && !isTerminal
+      ? [
+          <Box key="auto-new-indent" flexDirection="column" paddingLeft={2}>
+            {subRows}
+          </Box>,
+        ]
+      : subRows
+  const head = A && where === 'settings' ? [engineRow, modeRow, ...subEls, rows[0], lateLine] : [maxLine, modeRow, rows[0], lateLine]
   void [applyArea, appliedRow, leanNote, ctxColor, draftText, dAt]
   return (
     <Box key="cmp-timing" flexDirection="column">

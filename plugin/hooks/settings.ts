@@ -160,7 +160,11 @@ export function engineAutoNow(): EngineAuto {
   return { line, window: engineWindow ?? line + AUTO_BUFFER, source: engineAutoAt === null ? 'other' : source, isOn: !isEngineAutoOff, isKnown: engineAutoAt !== null }
 }
 
-export type AutoZone = { start: number; end: number; margin: number; line: number }
+export type AutoZone = { start: number; end: number; margin: number; line: number; how?: ZoneHow }
+
+export type AutoPick = { start: number; end: number } | null
+
+export type ZoneHow = 'base' | 'pick' | 'cut' | 'out'
 
 export const AUTO_MARGIN_MAX = 50_000
 export const AUTO_MARGIN_RATIO = 0.15
@@ -172,6 +176,22 @@ export function autoZoneOf(line: number): AutoZone {
 
 export function autoZone(): AutoZone {
   return autoZoneOf(autoCompactAt())
+}
+
+export function autoZoneFor(line: number, pick: AutoPick, smallBelow: number | null = null): AutoZone & { how: ZoneHow } {
+  const base = autoZoneOf(line)
+  if (pick === null) return { ...base, how: 'base' }
+  if (pick.start >= base.end || (smallBelow !== null && pick.start < smallBelow)) return { ...base, how: 'out' }
+  const end = Math.min(pick.end, base.end)
+  return { ...base, start: pick.start, end, how: end < pick.end ? 'cut' : 'pick' }
+}
+
+export function normalizePick(v: unknown): AutoPick {
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return null
+  const { start, end } = v as { start?: unknown; end?: unknown }
+  if (typeof start !== 'number' || typeof end !== 'number' || !Number.isFinite(start) || !Number.isFinite(end)) return null
+  if (start < RANGE_FLOOR || end <= start) return null
+  return { start: Math.round(start), end: Math.round(end) }
 }
 
 export const ENGINE_WINDOWS: readonly number[] = [300_000, 400_000, 500_000, 1_000_000]
@@ -240,6 +260,12 @@ export function snapEngineWindow(v: unknown): number | null {
   return steps[Math.min(steps.length - 1, Math.max(0, i))]!
 }
 
+export function snapWindowTo(v: unknown, max: number): number | null {
+  if (typeof v !== 'number' || !Number.isFinite(v) || max < ENGINE_WINDOW_MIN + ENGINE_WINDOW_STEP) return null
+  const n = Math.round((Math.min(Math.max(v, ENGINE_WINDOW_MIN), max) - ENGINE_WINDOW_MIN) / ENGINE_WINDOW_STEP)
+  return Math.min(max, ENGINE_WINDOW_MIN + n * ENGINE_WINDOW_STEP)
+}
+
 export function engineLineOf(window: number): number {
   return Math.max(1, Math.min(window, contextWindow) - AUTO_BUFFER)
 }
@@ -289,6 +315,7 @@ export const DEFAULT_SETTINGS: Settings = {
   rangeStart: 200_000,
   rangeEnd: 250_000,
   autoNew: false,
+  autoPick: null,
   engineWant: {},
   engineSeen: {},
   cacheWarnMin: 10,
@@ -890,7 +917,7 @@ export function normalizeSettings(raw: unknown): Settings {
   const todayColors = isColors(rawToday) ? rawToday : TODAY_COLORS_DEFAULT
   const monthColors = isColors(rawMonth) ? rawMonth : MONTH_COLORS_DEFAULT
   const currency = r.currency === 'krw' || r.currency === 'usd' ? r.currency : DEFAULT_SETTINGS.currency
-  const rest = { compactAt, follow, rangeStart, rangeEnd, autoNew: (r as { autoNew?: unknown }).autoNew === true, engineWant: normalizeWant((r as { engineWant?: unknown }).engineWant), engineSeen: normalizeSeen((r as { engineSeen?: unknown }).engineSeen), cacheWarnMin, cacheWarnMin5m, tidy, tidyCustom, compactCustom, lang, band, bandFolded, bandAutoOpen, sessionColors, todayColors, monthColors, questionHover, paneAutoOpen, paneShared, bandOrder, motion, ctxUnit, gaugeShape, statusLine, currency }
+  const rest = { compactAt, follow, rangeStart, rangeEnd, autoNew: (r as { autoNew?: unknown }).autoNew === true, autoPick: normalizePick((r as { autoPick?: unknown }).autoPick), engineWant: normalizeWant((r as { engineWant?: unknown }).engineWant), engineSeen: normalizeSeen((r as { engineSeen?: unknown }).engineSeen), cacheWarnMin, cacheWarnMin5m, tidy, tidyCustom, compactCustom, lang, band, bandFolded, bandAutoOpen, sessionColors, todayColors, monthColors, questionHover, paneAutoOpen, paneShared, bandOrder, motion, ctxUnit, gaugeShape, statusLine, currency }
   return { ...rest, ...screenFrom(r as Record<string, unknown>) }
 }
 

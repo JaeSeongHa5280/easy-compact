@@ -4,6 +4,18 @@ All notable changes to easy-compact. Versions follow [Semantic Versioning](https
 
 **Update:** send Claude `Update this plugin: easy-compact (claude plugin marketplace update easy-compact, then claude plugin update easy-compact@easy-compact)`, or run those two lines in a shell, then restart Claude — see [Update](README.md#update).
 
+## [2.1.0] — 2026-12-03
+
+**Max context in Settings is now a model picker and one bar, and you can pick an Easy Auto range.** Unless you pick a range, Easy Auto and Claude's auto-compact run where they did in 2.0.1.
+
+### Added
+- **Easy Auto range** — a new **Easy Auto range** picker (all sessions) under **Easy Auto** in the Settings **Compact** tab. It starts at *Before auto-compact*, which is where Easy Auto ran until now, so updating changes nothing. Pick from the same list as the compact range (200k ~ 250k to 700k ~ 1M): the start of the range is where Easy Auto begins when an answer ends, the end where it begins mid-work. It is one value for every session, and each session cuts it to fit its own max context. The mid-work point never goes past about 50k before auto-compact (*The end of the range is cut to fit auto-compact (367k).*). When the whole range doesn't fit, that session runs right before auto-compact and the row says so in orange. The line under the picker shows where it runs in this session.
+
+### Changed
+- **Max context in Settings is a model picker and one bar** — the **Max context** row of the Settings **Compact** tab had one row per model plus an **All models** row. Now you pick what to set at the head of the row (**All models** · the session's model · another model) and drag one bar (from 100k in steps of 50k). Dragging alone changes nothing: a *Not applied* band appears, and its button depends on what you picked — **[Apply 500k]** for the session's model (one `/autocompact`), **[Keep 500k waiting]** for another model (nothing runs; press **[Apply]** in a session on that model), **[500k for all models]** for all of them (the session's model right away, the others waiting). A line above the bar previews where auto-compact and Easy Auto would run at that value, and the last line lists every model's value. **The session's model used to change as soon as you picked a value. It now takes the press on [Apply] too.** The slider in the Overview tab's Compact card is unchanged.
+- **Terminal and VS Code** — there is no bar there, so the row shows value buttons (300k · 400k · 500k · 1M). A value button applies as you press it, as in 2.0.1. A terminal also shows the picker as a row of buttons. Above the prompt in VS Code, where rows fold to one line, the picker entries carry the value (*Opus 5.5 (now) · 400k*).
+- **Another model can be kept at its default number** — for a model you set no value for, dropping the handle where it already stands shows *Default 1M → 1M [Keep 1M waiting]*, so you can hold today's number before Claude Code changes its default.
+
 ## [2.0.1] — 2026-12-03
 
 **Compact timing is now three layers — Max context → Easy Auto → Compact range.** The names and the settings layout 2.0.0 introduced were hard to read, so they were redone. Where Easy Auto and Claude's auto-compact run is the same as in 2.0.0. Only the compact range list changes: it starts at 200k.

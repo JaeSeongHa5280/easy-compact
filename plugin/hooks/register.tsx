@@ -74,7 +74,7 @@ import {
 } from './cost'
 import type { CompactCalib, CompactMix, RetroCompacts, SpendDays } from './cost'
 import { ARRIVE_SETTLE_MS, clearArrival, drawingBar, endFlash, FLASH_STEP_MS, markArrival, noteRank, stepFlash, takeArrival } from './flash'
-import { BAND_PARTS, isSlim, parseSlim, slimCustom, spendOf, PARTS, setPart, parsePartKey, parsePartLevel, partName, levelName, slimViewOf, bandModeName, bandPartName, bandShowMode, bandShowOf, bandStateText, chooseScreen, editView, hiddenNote, isViewPart, HIDDEN_NOTE_MS, parseScreen, screenName, setFolded, viewOf, paneAutoUse, paneSyncUse, revealLabel, revealName, setBandShow, chooseTidy, isAutoWord, parseOnOff, DEFAULT_SETTINGS, normalizeSettings, NEW_INSTALL_SCREEN, UPDATE_SCREEN, paneModeName, paneModeOf, parseBandMode, parseBandPart, parseMinutes, parseTokens, setBandPart, setCompactAt, setFollow, setRange, setTidyCustom, thresholdsOf, tidyStyles, tidyBody, usesCustom, setCompactCustom, setContextWindow, setEngineAuto, autoZone, engineAutoNow, SEEN_CTX_MAX, engineWindowIsGuess, engineWindows, snapEngineWindow, contextWindowNow } from './settings'
+import { BAND_PARTS, isSlim, parseSlim, slimCustom, spendOf, PARTS, setPart, parsePartKey, parsePartLevel, partName, levelName, slimViewOf, bandModeName, bandPartName, bandShowMode, bandShowOf, bandStateText, chooseScreen, editView, hiddenNote, isViewPart, HIDDEN_NOTE_MS, parseScreen, screenName, setFolded, viewOf, paneAutoUse, paneSyncUse, revealLabel, revealName, setBandShow, chooseTidy, isAutoWord, parseOnOff, DEFAULT_SETTINGS, normalizeSettings, NEW_INSTALL_SCREEN, UPDATE_SCREEN, paneModeName, paneModeOf, parseBandMode, parseBandPart, parseMinutes, parseTokens, setBandPart, setCompactAt, setFollow, setRange, setTidyCustom, thresholdsOf, tidyStyles, tidyBody, usesCustom, setCompactCustom, setContextWindow, setEngineAuto, autoZoneFor, autoCompactAt, engineAutoNow, SEEN_CTX_MAX, engineWindowIsGuess, engineWindows, snapEngineWindow, snapWindowTo, ENGINE_WINDOWS, contextWindowNow } from './settings'
 import {
   baseOfCategories,
   fitsBelow,
@@ -2556,14 +2556,18 @@ async function loadAuto($: EngineInterface, isInteractive = true): Promise<void>
 
 
 async function isSmallWindow($: EngineInterface, z: AutoZone): Promise<boolean> {
+  const below = await smallBelowNow($)
+  return below !== null && z.start < below
+}
+
+async function smallBelowNow($: EngineInterface): Promise<number | null> {
   const opt = await read($, optimal)
   const after = opt?.inputs?.after ?? null
-  if (after === null || opt?.src.after === 'guess' || !engineAutoNow().isKnown) return false
-  return z.start < after * LITTLE_SHRINK
+  return after !== null && opt?.src.after !== 'guess' && engineAutoNow().isKnown ? after * LITTLE_SHRINK : null
 }
 
 async function zoneNow($: EngineInterface): Promise<AutoZone> {
-  const z = autoZone()
+  const z = autoZoneFor(autoCompactAt(), (await currentSettings($)).autoPick, await smallBelowNow($))
   return z
 }
 
@@ -2578,6 +2582,16 @@ const SLIDER_KEY = 'engine-window-slider'
 
 let sliderModel = ''
 const wantNoticed = new Set<string>()
+
+let setTarget = ''
+let setDraft: { target: string; value: number; model: string } | null = null
+let setRev = 0
+const SET_SLIDER_KEY = 'engine-set-slider'
+
+function dropSetDraft(): void {
+  setDraft = null
+  setRev += 1
+}
 
 function dropEngineDraft(): void {
   engineDraft = null
@@ -2659,7 +2673,7 @@ async function setAllWindows($: EngineInterface, value: number | 'auto'): Promis
   await saveSettings($, { ...s, engineWant: next })
   dropEngineDraft()
   $.ui.invalidate('ui.render')
-  await setEngineWindow($, value)
+  await setEngineWindow($, typeof value === 'number' ? Math.min(value, contextWindowNow()) : value)
 }
 
 async function autoInfoOf($: EngineInterface): Promise<AutoPaneInfo> {
@@ -2671,8 +2685,6 @@ async function autoInfoOf($: EngineInterface): Promise<AutoPaneInfo> {
   sliderModel = model
   if (engineDraft !== null && engineDraft.model !== model) dropEngineDraft()
   const eng = engineAutoNow()
-  const opt = await read($, optimal)
-  const after = opt?.inputs?.after ?? null
   const savedOf = savedWindowOf
   const baseOf = (id: string) => {
     const seen = s.engineSeen[id]
@@ -2680,10 +2692,17 @@ async function autoInfoOf($: EngineInterface): Promise<AutoPaneInfo> {
     return CURRENT_MODELS.includes(id) ? ruleWindowOf(engineNow) : null
   }
   const ids = [...new Set([...CURRENT_MODELS, ...otherWindows.map(o => modelKey(o.id)), ...Object.keys(s.engineWant)])].filter(id => id !== '' && id !== modelId)
+  if (setTarget !== '' && setTarget !== 'all' && !ids.includes(setTarget)) {
+    setTarget = ''
+    dropSetDraft()
+  }
+  if (setDraft !== null && (setDraft.target !== setTarget || setDraft.model !== model)) dropSetDraft()
   return {
     isOn: isAutoActive(await read($, auto)),
     isNewOn: s.autoNew === true,
-    zone: { start: z.start, end: z.end },
+    zone: { start: z.start, end: z.end, margin: z.margin },
+    zoneHow: z.how ?? 'base',
+    pick: s.autoPick,
     isSmall: await isSmallWindow($, z),
     margin: z.margin,
     engine: eng,
@@ -2692,7 +2711,7 @@ async function autoInfoOf($: EngineInterface): Promise<AutoPaneInfo> {
     models: ids.map(id => ({ id, name: modelName(id), saved: savedOf(id), want: s.engineWant[id] ?? null, base: baseOf(id) })),
     isGuess: engineWindowIsGuess(),
     want: wantNow(s.engineWant[modelId], eng),
-    smallBelow: after !== null && opt?.src.after !== 'guess' && eng.isKnown ? after * LITTLE_SHRINK : null,
+    smallBelow: await smallBelowNow($),
     windows: engineWindows(),
     canSet: canSetWindow,
     isPending: enginePending,
@@ -2700,7 +2719,30 @@ async function autoInfoOf($: EngineInterface): Promise<AutoPaneInfo> {
     draft: engineDraft?.value ?? null,
     rev: sliderRev,
     canSlide: !sliderFault,
+    setTarget,
+    setDraft: setDraft?.value ?? null,
+    setRev,
   }
+}
+
+function takeSetSlide($: EngineInterface, data: unknown): void {
+  const posted = data !== null && typeof data === 'object' ? (data as { slide?: unknown }).slide : undefined
+  const eng = engineAutoNow()
+  const isOpen = !enginePending && eng.isOn && eng.source !== 'env' && canSetWindow && !sliderFault
+  const value = !isOpen ? null : setTarget === '' ? snapEngineWindow(posted) : snapWindowTo(posted, ENGINE_WINDOWS[ENGINE_WINDOWS.length - 1]!)
+  if (value === null || value !== posted) setRev += 1
+  if (value !== null) setDraft = setTarget === '' && eng.window === value ? null : { target: setTarget, value, model: sliderModel }
+  $.ui.invalidate('ui.render')
+}
+
+async function applySetDraft($: EngineInterface): Promise<void> {
+  const d = setDraft
+  dropSetDraft()
+  $.ui.invalidate('ui.render')
+  if (d === null || d.target !== setTarget) return
+  if (d.target === '') return setEngineWindow($, d.value)
+  if (d.target === 'all') return setAllWindows($, d.value)
+  await setModelWant($, d.target, d.value)
 }
 
 function takeSlide($: EngineInterface, data: unknown): void {
@@ -3479,6 +3521,16 @@ function autoPaneActs($: EngineInterface): AutoPaneActions {
     setAllWindows: value => void setAllWindows($, value).catch(() => {}),
     clearModelWant: id => void setModelWant($, id, null).catch(() => {}),
     applyWant: () => void applyWant($).catch(() => {}),
+    pickSetTarget: target => {
+      setTarget = target === 'now' ? '' : target
+      dropSetDraft()
+      $.ui.invalidate('ui.render')
+    },
+    applySetDraft: () => void applySetDraft($).catch(() => {}),
+    cancelSetDraft: () => {
+      dropSetDraft()
+      $.ui.invalidate('ui.render')
+    },
     enableEngineAuto: () => void enableEngineAuto($),
   }
 }
@@ -3578,6 +3630,8 @@ export const register: Register = on => {
     otherWindowsAt = 0
     dropEngineDraft()
     sliderFault = false
+    setTarget = ''
+    dropSetDraft()
     await wantTick($).catch(() => {})
     await loadAuto($, (e as { isInteractive?: unknown }).isInteractive !== false).catch(() => {})
     await syncStatusLine($).catch(() => {})
@@ -3963,6 +4017,10 @@ export const register: Register = on => {
   on('ui.message', async ($, e, next) => {
     if (e.module.endsWith('slider.tsx') && e.element === SLIDER_KEY) {
       takeSlide($, e.data)
+      return {}
+    }
+    if (e.module.endsWith('slider.tsx') && e.element === SET_SLIDER_KEY) {
+      takeSetSlide($, e.data)
       return {}
     }
     if (!e.module.endsWith('switch.tsx') || !e.element.startsWith('sw-')) return next(e)

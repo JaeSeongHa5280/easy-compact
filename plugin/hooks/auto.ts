@@ -235,7 +235,7 @@ export function autoStep(m: AutoMachine, ev: AutoEvent, f: AutoFacts): AutoActio
   }
 }
 
-export type AutoPoints = { start: number; end: number }
+export type AutoPoints = { start: number; end: number; margin?: number }
 
 const pointText = (v: number, s: Settings, window: number | null | undefined) => ctxNumText(v, window, s.ctxUnit === 'both' ? 'size' : s.ctxUnit)
 
@@ -290,7 +290,7 @@ export function autoNoteText(note: NonNullable<AutoState['note']>, z: AutoPoints
 export function lineLeft(engine: { line: number; isOn: boolean; isKnown?: boolean }, z: AutoPoints, ctx: number | null): { left: number; isNear: boolean } | null {
   if (engine.isKnown !== true || !engine.isOn || ctx === null) return null
   const left = Math.max(0, engine.line - ctx)
-  return { left, isNear: left <= z.end - z.start }
+  return { left, isNear: left <= (z.margin ?? z.end - z.start) }
 }
 
 export function autoBarTip(
