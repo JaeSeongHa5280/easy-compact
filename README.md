@@ -455,7 +455,7 @@ Claude Code re-reads the whole context on every request — a session at 300k pa
 
 ## Demo · 60 s
 
-https://github.com/user-attachments/assets/e1364a29-d278-429e-9be9-c9ac30af9b5f
+https://github.com/user-attachments/assets/ead34923-1586-470d-8f45-6b8e0d6d90df
 
 ## Features
 
