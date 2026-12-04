@@ -57,9 +57,11 @@ const Slider: ClientModule<SliderProps, SliderState> = (raw, surface) => {
     surface.post({ slide: v })
   })
   const at = Math.min(run, Math.max(0, Math.round(((shown - min) / span) * run)))
-  const fill = isOff ? 'rgba(42,120,214,0.4)' : '#2a78d6'
+  const fill = isOff ? 'rgba(128,128,128,0.55)' : '#2a78d6'
   const rest = 'rgba(128,128,128,0.35)'
   const text = hasLocal ? str(labels[Math.round((shown - min) / step)]) || str(p.note) : str(p.note)
+  const wide = (t: string) => [...t].reduce((n, ch) => n + ((ch.codePointAt(0) ?? 0) > 0x2e7f ? 2 : 1), 0)
+  const hasEnds = text === '' || wide(str(p.lo)) + wide(str(p.hi)) + wide(text) + 2 <= cells
   return (
     <Box flexDirection="column" width={cells}>
       <Box width={cells} height={1} alignItems="center">
@@ -69,11 +71,11 @@ const Slider: ClientModule<SliderProps, SliderState> = (raw, surface) => {
         </Box>
         {run - at > 0 ? <Box width={run - at} height={0.3} backgroundColor={rest} /> : null}
       </Box>
-      <Box width={cells} justifyContent="space-between">
-        <Text dimColor>{str(p.lo)}</Text>
-        <Text dimColor>{str(p.hi)}</Text>
+      <Box width={cells} height={1} justifyContent={hasEnds ? 'space-between' : 'center'}>
+        {hasEnds ? <Text dimColor>{str(p.lo)}</Text> : null}
+        {text !== '' ? <Text wrap="truncate">{text}</Text> : null}
+        {hasEnds ? <Text dimColor>{str(p.hi)}</Text> : null}
       </Box>
-      {text !== '' ? <Text wrap="truncate">{text}</Text> : null}
     </Box>
   )
 }

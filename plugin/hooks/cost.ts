@@ -1,4 +1,4 @@
-import type { CompactInputs, CompactMix, CostParts, SaveTurn, StepDetail, Thresholds, TtlConfig, Usage } from '../types'
+import type { CompactInputs, CompactMix, CostParts, RewriteWhy, SaveTurn, StepDetail, Thresholds, TtlConfig, Usage } from '../types'
 import { L, lang } from './i18n'
 
 export type Rates = { label: string; input: number; output: number; read: number; write5m: number; write1h: number }
@@ -305,8 +305,42 @@ export function rewriteOf(t: Tokens, model: string, prevCtx: number | null, ttl:
   if (prevCtx === null) return 0
   const r = ratesFor(model, t.input_tokens + t.cache_read_input_tokens + t.cache_creation_input_tokens, day, engine)
   if (!r) return 0
-  const missed = Math.max(0, prevCtx - t.cache_read_input_tokens)
-  return (Math.min(t.cache_creation_input_tokens, missed) * writeRate(r, ttlOfTokens(t) ?? ttl)) / 1e6
+  return (rewriteTokensOf(t, prevCtx) * writeRate(r, ttlOfTokens(t) ?? ttl)) / 1e6
+}
+
+export function rewriteTokensOf(t: Tokens, prevCtx: number | null): number {
+  if (prevCtx === null) return 0
+  return Math.min(t.cache_creation_input_tokens, Math.max(0, prevCtx - t.cache_read_input_tokens))
+}
+
+export const ADVISOR_OVERLAP_MAX = 0.5
+
+export function rewriteWhyOf(o: { tokens: number; prevCtx: number; prevModel: string | undefined; model: string; idleMs: number | null; ttlMin: number; afterAdvisor: boolean }): RewriteWhy | null {
+  if (o.tokens <= 0) return null
+  if (o.prevModel && modelKey(o.prevModel) !== modelKey(o.model)) return { k: 'model' }
+  if (o.idleMs !== null && o.idleMs >= 0 && Math.floor(o.ttlMin - o.idleMs / 60000) <= 0) return { k: 'cold', mins: Math.round(o.idleMs / 60000) }
+  if (o.afterAdvisor && o.tokens < o.prevCtx * ADVISOR_OVERLAP_MAX) return { k: 'advisor' }
+  return null
+}
+
+export function rewriteWhyText(why: unknown): string {
+  const w = why !== null && typeof why === 'object' ? (why as { k?: unknown; mins?: unknown }) : null
+  if (w?.k === 'model') return L('모델 바꿈', 'model switched')
+  if (w?.k === 'advisor') return L('advisor 뒤', 'after advisor')
+  if (w?.k !== 'cold' || typeof w.mins !== 'number' || !Number.isFinite(w.mins)) return ''
+  const m = Math.max(0, Math.round(w.mins))
+  const h = Math.floor(m / 60)
+  const d = Math.floor(h / 24)
+  const idle = d > 0 ? L(`${d}일`, `${d}d`) : h > 0 ? (m % 60 > 0 ? L(`${h}시간 ${m % 60}분`, `${h}h ${m % 60}m`) : L(`${h}시간`, `${h}h`)) : L(`${m}분`, `${m}m`)
+  return L(`식음 ${idle}`, `cold · idle ${idle}`)
+}
+
+export const ADVISOR_REPLY_TOKENS = 10_000
+
+export function advisorOnceUsd(ctx: number, model: string, engine: string | null = null): number | null {
+  if (!Number.isFinite(ctx) || ctx <= 0) return null
+  const r = ratesFor(model, ctx, null, engine)
+  return r ? (ctx * r.input + ADVISOR_REPLY_TOKENS * r.output) / 1e6 : null
 }
 
 export function addCost(a: CostParts, b: CostParts): CostParts {

@@ -1,5 +1,5 @@
 import type { BandShow, CompactInputs, CostParts, PartKey, PartShow, SlimKey, SlimShow, StepDetail, TurnSummary, Usage } from '../types'
-import { approxUsd, cacheWarnFor, coldNextUsd, estimateFor, fmtTokens, fmtUntil, fmtUsd, LEVEL_HEX, LEVEL_TEXT, levelOf, limitHex, REWRITE_NOTE_USD, sessionColorOf, thresholds, priceWarnings } from './cost'
+import { approxUsd, cacheWarnFor, coldNextUsd, estimateFor, fmtTokens, fmtUntil, fmtUsd, LEVEL_HEX, LEVEL_TEXT, levelOf, limitHex, REWRITE_NOTE_USD, rewriteWhyText, sessionColorOf, thresholds, priceWarnings } from './cost'
 import { L, plural } from './i18n'
 import { bandShowOf, DEFAULT_SETTINGS, REVEAL_SQUARE, SESSION_COLORS_DEFAULT } from './settings'
 import { agentPart, agentSum, callsOf, ctxNumText, limitName, rangeNumText, shownWindow, widthOf } from './text'
@@ -445,10 +445,15 @@ export function drawEstimateLine(
   return fitEstimateLine(ui, u, nowMs, show, colors, isShort, null, spend, wrapW).el
 }
 
-export function rewriteNote(ui: Ui, rewriteUsd: number | undefined) {
+export function rewriteNote(ui: Ui, rewriteUsd: number | undefined, why: unknown = null) {
   const { Text } = ui
   if (rewriteUsd === undefined || rewriteUsd < REWRITE_NOTE_USD) return null
-  return <Text color="warning">{L(` · 캐시 다시 씀 ${fmtUsd(rewriteUsd)}`, ` · cache rewrite ${fmtUsd(rewriteUsd)}`)}</Text>
+  return <Text color="warning">{` · ${rewriteNoteText(rewriteUsd, why)}`}</Text>
+}
+
+export function rewriteNoteText(rewriteUsd: number, why: unknown = null): string {
+  const tail = rewriteWhyText(why)
+  return L(`캐시 다시 씀 ${fmtUsd(rewriteUsd)}${tail ? `(${tail})` : ''}`, `cache rewrite ${fmtUsd(rewriteUsd)}${tail ? ` (${tail})` : ''}`)
 }
 
 export type BandPreviewExtra = {
@@ -606,10 +611,10 @@ export function fitLastTurnLine(ui: Ui, last: TurnSummary | null, maxW: number |
 
 export function lastTurnCells(ui: Ui, last: TurnSummary | null): LineCell[] | null {
   const { Text } = ui
-  const make = (head: string, cost: CostParts, steps: number, rewriteUsd: number | undefined, details: readonly StepDetail[] | undefined) => {
+  const make = (head: string, cost: CostParts, steps: number, rewriteUsd: number | undefined, details: readonly StepDetail[] | undefined, why: unknown) => {
     const agents = agentPart(details, true)
     const calls = callsOf(steps, details)
-    const rewrite = rewriteNote(ui, rewriteUsd)
+    const rewrite = rewriteNote(ui, rewriteUsd, why)
     const cells: LineCell[] = [
       {
         key: 't-head',
@@ -624,11 +629,11 @@ export function lastTurnCells(ui: Ui, last: TurnSummary | null): LineCell[] | nu
       { key: 't-calls', drop: 2, text: L(`요청 ${calls}회`, plural(calls, 'request')), el: () => <Text dimColor>{L(` · 요청 ${calls}회`, ` · ${plural(calls, 'request')}`)}</Text> },
     ]
     if (agents) cells.push({ key: 't-agents', drop: 1, text: agents, el: () => agentText(ui, 't-agents-el', agents, (agentSum(details)?.runningCount ?? 0), {}, ' · ') })
-    if (rewrite && rewriteUsd !== undefined) cells.push({ key: 't-rewrite', text: L(`캐시 다시 씀 ${fmtUsd(rewriteUsd)}`, `cache rewrite ${fmtUsd(rewriteUsd)}`), el: () => rewrite })
+    if (rewrite && rewriteUsd !== undefined) cells.push({ key: 't-rewrite', text: rewriteNoteText(rewriteUsd, why), el: () => rewrite })
     return cells
   }
   if (!last) return null
-  return make(L('지난 질문 ', 'Last question '), last.cost, last.steps, last.rewriteUsd, last.details)
+  return make(L('지난 질문 ', 'Last question '), last.cost, last.steps, last.rewriteUsd, last.details, last.rewriteWhy)
 }
 
 export function drawLastTurnLine(ui: Ui, last: TurnSummary | null) {

@@ -185,6 +185,7 @@ export type StepDetail = {
   usd: number
   write?: number
   rewrite?: number
+  rewhy?: RewriteWhy
   agent?: string
   steps?: number
   model?: string
@@ -200,6 +201,8 @@ export type StepDetail = {
 }
 
 export type CostParts = { read: number; write: number; output: number; input: number; usd: number }
+
+export type RewriteWhy = { k: 'cold'; mins: number } | { k: 'model' } | { k: 'advisor' }
 
 export type StepSwitch = { at: number; kind: 'model' | 'effort'; from: string; to: string }
 
@@ -219,6 +222,8 @@ export type LiveTurn = {
   advisorUsd?: number
   advisorCalls?: number
   rewriteUsd?: number
+  rewriteWhy?: RewriteWhy
+  rewriteTop?: number
   model?: string
   effort?: string
   switchedFrom?: string
@@ -237,6 +242,7 @@ export type TurnSummary = {
   advisorUsd?: number
   advisorCalls?: number
   rewriteUsd?: number
+  rewriteWhy?: RewriteWhy
   prompt: string
   atMs: number
   contextTokens: number | null

@@ -178,7 +178,7 @@ export function liveBlock(
                 ) : null,
                 midModel ? <Text key="lmm">{` · ${withIcon('🔄', midModel)}`}</Text> : null,
                 midEffort ? <Text key="lme">{` · ${withIcon('🔄', midEffort)}`}</Text> : null,
-                rewriteNote(ui, now.rewriteUsd),
+                rewriteNote(ui, now.rewriteUsd, now.rewriteWhy),
               ]
               const meta = isMark ? (
                 <Box key="live-meta" flexDirection="row" flexWrap="wrap" alignItems="center">

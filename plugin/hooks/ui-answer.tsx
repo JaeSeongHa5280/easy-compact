@@ -53,7 +53,7 @@ export function answerLine(ui: Ui, summary: TurnSummary, isFull: boolean, surfac
         <Text {...tone}>{head}</Text>
         {agentText(ui, 'q-agents', agentLine, (agentSum(summary.details)?.runningCount ?? 0), side, ' · ', isLive && (agentSum(summary.details)?.runningCount ?? 0) > 0)}
         <Text {...side}>
-          {rewriteNote(ui, summary.rewriteUsd)}
+          {rewriteNote(ui, summary.rewriteUsd, summary.rewriteWhy)}
           {extra}
         </Text>
       </Box>
@@ -73,7 +73,7 @@ export function answerLine(ui: Ui, summary: TurnSummary, isFull: boolean, surfac
       ) : (
         ''
       )}
-      {rewriteNote(ui, summary.rewriteUsd)}
+      {rewriteNote(ui, summary.rewriteUsd, summary.rewriteWhy)}
       {extra}
     </Text>
   )
@@ -91,7 +91,7 @@ export function liveStrip(ui: Ui, now: LiveTurn, isFull: boolean, surface: strin
     details: now.details,
     ...(now.appUsd ? { appUsd: now.appUsd } : {}),
     ...(now.advisorUsd ? { advisorUsd: now.advisorUsd, advisorCalls: now.advisorCalls ?? 1 } : {}),
-    ...(now.rewriteUsd ? { rewriteUsd: now.rewriteUsd } : {}),
+    ...(now.rewriteUsd ? { rewriteUsd: now.rewriteUsd, ...(now.rewriteWhy ? { rewriteWhy: now.rewriteWhy } : {}) } : {}),
   }
   const auto = autoTurnOf(now.prompt)
   const body =
@@ -130,7 +130,7 @@ export function liveSample(ui: Ui, last: TurnSummary, isFull: boolean, surface: 
     details: last.details ?? [],
     ...(last.appUsd ? { appUsd: last.appUsd } : {}),
     ...(last.advisorUsd ? { advisorUsd: last.advisorUsd, advisorCalls: last.advisorCalls ?? 1 } : {}),
-    ...(last.rewriteUsd ? { rewriteUsd: last.rewriteUsd } : {}),
+    ...(last.rewriteUsd ? { rewriteUsd: last.rewriteUsd, ...(last.rewriteWhy ? { rewriteWhy: last.rewriteWhy } : {}) } : {}),
   }
   return liveStrip(ui, now, isFull, surface, { isAlone, isPreview: true })
 }

@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 import type { StepDetail } from '../types'
-import { barSvg, CTX_MARK_PAD, ctxBarSvg, fmtTokens, fmtUsd, levelOf, modelName, pulseSvg, REWRITE_NOTE_USD, textBar, thresholds } from './cost'
+import { barSvg, CTX_MARK_PAD, ctxBarSvg, fmtTokens, fmtUsd, levelOf, modelName, pulseSvg, REWRITE_NOTE_USD, rewriteWhyText, textBar, thresholds } from './cost'
 import type { BarAnim } from './cost'
 import { gaugeFrac, gaugeSvg, gaugeWidth, redDepth } from './gauge'
 import type { GaugeShape } from './gauge'
@@ -307,7 +307,11 @@ export function textCells(g: Grid, boxCols: number): number {
 }
 
 export function stepText(d: StepDetail): { text: string; note: string } {
-  const note = d.rewrite !== undefined && d.rewrite >= REWRITE_NOTE_USD ? L(` · 캐시 다시 씀 ${fmtUsd(d.rewrite)}`, ` · cache rewrite ${fmtUsd(d.rewrite)}`) : ''
+  const why = d.rewrite !== undefined && d.rewrite >= REWRITE_NOTE_USD ? rewriteWhyText(d.rewhy) : ''
+  const note =
+    d.rewrite !== undefined && d.rewrite >= REWRITE_NOTE_USD
+      ? L(` · 캐시 다시 씀 ${fmtUsd(d.rewrite)}${why ? `(${why})` : ''}`, ` · cache rewrite ${fmtUsd(d.rewrite)}${why ? ` (${why})` : ''}`)
+      : ''
   const state = d.done === false ? L(' · 도는 중', ' · running') : d.done === true ? L(' · 끝남', ' · done') : ''
   const label = labelNow(d.label)
   const text = d.agent

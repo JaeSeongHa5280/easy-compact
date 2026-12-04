@@ -54,6 +54,9 @@ import {
   modelKey,
   ratesFor,
   rewriteOf,
+  rewriteTokensOf,
+  rewriteWhyOf,
+  advisorOnceUsd,
   tailOf,
   setThresholds,
   setCurrency,
@@ -74,7 +77,7 @@ import {
 } from './cost'
 import type { CompactCalib, CompactMix, RetroCompacts, SpendDays } from './cost'
 import { ARRIVE_SETTLE_MS, clearArrival, drawingBar, endFlash, FLASH_STEP_MS, markArrival, noteRank, stepFlash, takeArrival } from './flash'
-import { BAND_PARTS, isSlim, parseSlim, slimCustom, spendOf, PARTS, setPart, parsePartKey, parsePartLevel, partName, levelName, slimViewOf, bandModeName, bandPartName, bandShowMode, bandShowOf, bandStateText, chooseScreen, editView, hiddenNote, isViewPart, HIDDEN_NOTE_MS, parseScreen, screenName, setFolded, viewOf, paneAutoUse, paneSyncUse, revealLabel, revealName, setBandShow, chooseTidy, isAutoWord, parseOnOff, DEFAULT_SETTINGS, normalizeSettings, NEW_INSTALL_SCREEN, UPDATE_SCREEN, paneModeName, paneModeOf, parseBandMode, parseBandPart, parseMinutes, parseTokens, setBandPart, setCompactAt, setFollow, setRange, setTidyCustom, thresholdsOf, tidyStyles, tidyBody, usesCustom, setCompactCustom, setContextWindow, setEngineAuto, autoZoneFor, autoCompactAt, engineAutoNow, SEEN_CTX_MAX, engineWindowIsGuess, engineWindows, snapEngineWindow, snapWindowTo, ENGINE_WINDOWS, contextWindowNow } from './settings'
+import { BAND_PARTS, isSlim, parseSlim, slimCustom, spendOf, PARTS, setPart, parsePartKey, parsePartLevel, partName, levelName, slimViewOf, bandModeName, bandPartName, bandShowMode, bandShowOf, bandStateText, chooseScreen, editView, hiddenNote, isViewPart, HIDDEN_NOTE_MS, parseScreen, screenName, setFolded, viewOf, paneAutoUse, paneSyncUse, revealLabel, revealName, setBandShow, chooseTidy, isAutoWord, parseOnOff, DEFAULT_SETTINGS, normalizeSettings, NEW_INSTALL_SCREEN, UPDATE_SCREEN, paneModeName, paneModeOf, parseBandMode, parseBandPart, parseMinutes, parseTokens, setBandPart, setCompactAt, setFollow, setRange, setTidyCustom, thresholdsOf, tidyStyles, tidyBody, usesCustom, setCompactCustom, setContextWindow, setEngineAuto, autoZoneFor, autoCompactAt, engineAutoNow, SEEN_CTX_MAX, engineWindowIsGuess, engineWindows, snapEngineWindow, snapWindowTo, ENGINE_WINDOWS, contextWindowNow, engineLineOf } from './settings'
 import {
   baseOfCategories,
   fitsBelow,
@@ -92,10 +95,10 @@ import { afterGuess, afterInNowTokens, compactJustMeasured, compactSince, compac
 import type { AdvisorCall, Boundary, CompactResultLike } from './flow'
 import type { CostScan, FixedStored, Flow, FlowRecord } from './flow'
 import type { Tokens } from './cost'
-import { APP_MIN_USD, agentPart, agentSum, attachHead, continuedName, ctxNumText, setPctWindow, effortSplit, PLUGIN_SENT, promptHead, stepLabel, paneTitle } from './text'
+import { APP_MIN_USD, agentPart, agentSum, attachHead, continuedName, ctxNumText, setPctWindow, effortSplit, PLUGIN_SENT, promptHead, stepLabel, paneTitle, agoText } from './text'
 import type { AttachCounts } from './text'
 import { kindDirect, kindTidy, compactKindOf, markGo, tidyPrompt, compactKeep, directKeep, tidyVerdict, autoTurnOf, autoSavePrompt, autoContinuePrompt, autoCompactKeep, kindAuto, kindAutoSave, isAutoSaveKind, kindClearSave, isClearSaveKind, isClearSavePrompt, clearSavePrompt, clearVerdict, markClearGo } from './tidy'
-import { autoBarTip, autoChipText, autoDraftNote, autoFromStore, autoKey, autoLossOf, autoNoteText, autoStep, autoToggleNote, engineChangeText, freshAuto, isAutoActive, lineLeft, ruleWindowOf } from './auto'
+import { autoBarTip, autoChipText, autoDraftNote, autoFromStore, autoKey, autoLossOf, autoNoteText, autoStep, autoToggleNote, baseWindowFrom, engineChangeText, freshAuto, isAutoActive, lineLeft, ruleWindowOf, savedAppliedText, savedGapOf, AUTO_400K_FROM } from './auto'
 import type { EngineChange } from './auto'
 import type { AutoAction, AutoEvent, AutoFacts, AutoMachine } from './auto'
 import { drawAutoNote } from './ui-auto'
@@ -1142,8 +1145,10 @@ async function refreshUsage($: EngineInterface, opts: { categories: boolean; pus
   try {
     await refreshUsageInner($, opts)
   } finally {
-    setContextWindow((await read($, usage))?.window)
+    const u = await read($, usage)
+    setContextWindow(u?.window)
     await syncStatusLine($).catch(() => {})
+    void shareAdvisorOnce($, u?.contextTokens).catch(() => {})
   }
 }
 
@@ -1644,9 +1649,12 @@ async function followModel($: EngineInterface): Promise<void> {
     setPctWindow(null)
     engineChange = null
     await readEngineLine($)
+    $.clock.after(SAVED_TICK_MS, () => void savedTick($, model).catch(() => {}))
   }
   $.ui.invalidate('ui.render')
 }
+
+const SAVED_TICK_MS = 1_500
 
 let measureAfterCompact = false
 let missedCompact: { trigger: string; result: CompactResultLike } | null = null
@@ -1693,6 +1701,8 @@ function stopFlashTicker(): void {
 
 let arriveTimer: { cancel: () => void } | null = null
 
+let lastMainAdvisor = false
+
 async function recordStep(
   $: EngineInterface,
   turnId: string,
@@ -1703,13 +1713,30 @@ async function recordStep(
   model: string,
   effort: string | number | undefined,
   switchedFrom: string | null,
+  startAt: number | null = null,
+  afterAdvisor = false,
 ): Promise<void> {
   trackedUsd += cost.usd
   const isSplit = contextTokens !== tokens.input_tokens + tokens.cache_read_input_tokens + tokens.cache_creation_input_tokens
   await settleSuspect($, contextTokens)
   const flow = await readFlow($)
   const ttl = await read($, ttlMeasured)
-  const rewrite = rewriteOf(tokens, model, lastCtxOf(flow), ttl ?? ttlOf(await read($, usage)), null, engineNow)
+  const ttlUsed = ttl ?? ttlOf(await read($, usage))
+  const prevCtx = lastCtxOf(flow)
+  const rewrite = rewriteOf(tokens, model, prevCtx, ttlUsed, null, engineNow)
+  const prevPoint = flow.points[flow.points.length - 1]
+  const rewhy =
+    rewrite > 0 && prevCtx !== null
+      ? rewriteWhyOf({
+          tokens: rewriteTokensOf(tokens, prevCtx),
+          prevCtx,
+          prevModel: prevPoint?.model,
+          model,
+          idleMs: startAt !== null && prevPoint ? startAt - prevPoint.atMs : null,
+          ttlMin: prevPoint?.ttl ?? ttlUsed,
+          afterAdvisor,
+        })
+      : null
   const isWhole = (await read($, flowLoaded)) && (await read($, flowNote)) === null && !isSplit
   const nextFlow = withPoint(flow, { atMs: await $.clock.now(), ctx: contextTokens, usd: cost.usd, model, ...(ttl !== null ? { ttl } : {}), ...(engineNow ? { engine: engineNow } : {}) }, tokens, isWhole)
   await writeFlow($, nextFlow)
@@ -1722,14 +1749,19 @@ async function recordStep(
         : { turnId, steps: 0, cost: ZERO_COST, prompt: '', contextTokens: 0, outputTokens: 0, details: [], ...(ultraTurn?.turnId === turnId && ultraTurn.isOn ? { ultra: true as const } : {}) }
     const effortText = effort === undefined ? undefined : String(effort)
     const switches = nextSwitches(base, model, effortText)
+    const isTop = rewrite > 0 && rewrite > (base.rewriteTop ?? 0)
+    const { rewriteWhy: oldWhy, ...rest } = base
+    const why = isTop ? rewhy : (oldWhy ?? null)
     return {
-      ...base,
+      ...rest,
       steps: base.steps + 1,
       cost: addCost(base.cost, cost),
       contextTokens,
       outputTokens: base.outputTokens + tokens.output_tokens,
-      details: trimDetails([...base.details, { label, usd: cost.usd, write: cost.write, ...(rewrite > 0 ? { rewrite } : {}) }], 60),
+      details: trimDetails([...base.details, { label, usd: cost.usd, write: cost.write, ...(rewrite > 0 ? { rewrite, ...(rewhy ? { rewhy } : {}) } : {}) }], 60),
       ...(rewrite > 0 ? { rewriteUsd: (base.rewriteUsd ?? 0) + rewrite } : {}),
+      ...(isTop ? { rewriteTop: rewrite } : {}),
+      ...(why ? { rewriteWhy: why } : {}),
       model,
       ...(effortText === undefined ? {} : { effort: effortText }),
       ...(switchedFrom && !base.switchedFrom ? { switchedFrom } : {}),
@@ -1885,6 +1917,29 @@ async function shareAdvisor($: EngineInterface): Promise<void> {
   if (key === advisorShared) return
   advisorShared = key
   await $.fs.write(`${await claudeHome($)}/${ADVISOR_SHARE_DIR}/${id}.json`, `${JSON.stringify({ v: 1, n, usd, at: await $.clock.now() })}\n`)
+}
+
+const ADVISOR_ONCE_MODELS: readonly (readonly [string, string])[] = [
+  ['sonnet', 'claude-sonnet-5-5'],
+  ['opus', 'claude-opus-5-5'],
+  ['fable', 'claude-fable-5-2'],
+]
+let advisorOnceShared: string | null = null
+
+async function shareAdvisorOnce($: EngineInterface, ctx: number | null | undefined): Promise<void> {
+  if (typeof ctx !== 'number' || !Number.isFinite(ctx) || ctx <= 0) return
+  const at = Math.round(ctx / 1000) * 1000
+  const usd: Record<string, number> = {}
+  for (const [alias, id] of ADVISOR_ONCE_MODELS) {
+    const v = advisorOnceUsd(at, id, engineNow)
+    if (v !== null) usd[alias] = Math.round(v * 100) / 100
+  }
+  if (Object.keys(usd).length === 0) return
+  const id = await $.session.id()
+  const key = `${id}:${at}:${JSON.stringify(usd)}`
+  if (key === advisorOnceShared) return
+  advisorOnceShared = key
+  await $.fs.write(`${await claudeHome($)}/${ADVISOR_SHARE_DIR}/${id}.once.json`, `${JSON.stringify({ v: 1, ctx: at, usd, at: await $.clock.now() })}\n`)
 }
 
 async function recordAdvisor($: EngineInterface, mark: { ledger: number; tracked: number }, calls: number, turnId: string | null): Promise<boolean> {
@@ -2373,7 +2428,7 @@ async function closeTurn($: EngineInterface, text: string, isAborted = false): P
     cost: now.cost,
     ...(now.appUsd ? { appUsd: now.appUsd } : {}),
     ...(now.advisorUsd ? { advisorUsd: now.advisorUsd, advisorCalls: now.advisorCalls ?? 1 } : {}),
-    ...(now.rewriteUsd ? { rewriteUsd: now.rewriteUsd } : {}),
+    ...(now.rewriteUsd ? { rewriteUsd: now.rewriteUsd, ...(now.rewriteWhy ? { rewriteWhy: now.rewriteWhy } : {}) } : {}),
     prompt: now.prompt,
     atMs: await $.clock.now(),
     contextTokens: measured?.contextTokens ?? (now.contextTokens || null),
@@ -2573,7 +2628,88 @@ async function zoneNow($: EngineInterface): Promise<AutoZone> {
 
 let engineChange: EngineChange | null = null
 let enginePending = false
+let engineWait: { value: number | 'auto' } | null = null
+let engineAsk: { model: string; value: number | 'auto'; isUndo: boolean; isSaved?: boolean; line: number; mine: number | null; over: { ctx: number; ago: string }[] } | null = null
+let engineFail: { model: string; text: string } | null = null
+let windowBusy = false
 let canSetWindow = true
+
+async function windowBusyNow($: EngineInterface): Promise<boolean> {
+  const phase = await read($, compactPhase)
+  windowBusy = phase === 'compacting' || phase === 'tidying'
+  return windowBusy
+}
+
+function windowBusyToast($: EngineInterface): void {
+  $.ui.toast(L('컴팩트 중에는 최대 컨텍스트를 바꿀 수 없습니다 · 끝난 뒤에 다시 바꿉니다', 'The max context cannot be changed while compacting · change it once the compact is done'), { timeoutMs: 8000 })
+  $.ui.invalidate('ui.render')
+}
+
+function windowPendingToast($: EngineInterface): void {
+  $.ui.toast(L('앞서 고른 값을 바꾸는 중입니다 · 끝난 뒤에 다시 고릅니다', 'An earlier change is still in progress · pick again once it is done'))
+}
+
+function windowAnswerToast($: EngineInterface): void {
+  $.ui.toast(L('답이 도는 중에는 최대 컨텍스트를 바꿀 수 없습니다 · 답이 끝난 뒤에 다시 누릅니다', 'The max context cannot be changed while an answer is running · press again once the answer ends'), { timeoutMs: 8000 })
+  $.ui.invalidate('ui.render')
+}
+
+async function windowHeld($: EngineInterface): Promise<boolean> {
+  if (enginePending) {
+    windowPendingToast($)
+    return true
+  }
+  if (await windowBusyNow($)) {
+    windowBusyToast($)
+    return true
+  }
+  if ((await read($, live)) !== null) {
+    windowAnswerToast($)
+    return true
+  }
+  return false
+}
+
+const OTHER_SESSION_MS = 3 * 86_400_000
+
+async function otherSessionsOver($: EngineInterface, key: string, line: number): Promise<{ ctx: number; ago: string }[]> {
+  const out: { ctx: number; atMs: number }[] = []
+  let nowMs = 0
+  try {
+    const dir = `${await dataDir($)}/flow`
+    const mine = `${await $.session.id()}.json`
+    nowMs = await $.clock.now()
+    for (const f of await $.fs.list(dir)) {
+      if (f.kind !== 'file' || f.name === mine || !f.name.endsWith('.json')) continue
+      try {
+        const path = `${dir}/${f.name}`
+        if (nowMs - (await $.fs.stat(path)).mtimeMs > OTHER_SESSION_MS) continue
+        const flow = parseFlowFile(await $.fs.read(path))
+        const last = flow?.points[flow.points.length - 1]
+        const ctx = flow ? lastCtxOf(flow) : null
+        if (!last || ctx === null || ctx < line || !last.model || modelKey(last.model) !== key) continue
+        out.push({ ctx, atMs: last.atMs })
+      } catch {
+      }
+    }
+  } catch {
+    return []
+  }
+  return out.sort((a, b) => b.ctx - a.ctx).map(o => ({ ctx: o.ctx, ago: agoText(o.atMs, nowMs) }))
+}
+
+async function lowerAskOf($: EngineInterface, model: string, value: number | 'auto', before: EngineAuto, isWarned: boolean, isMineOnly = false): Promise<{ line: number; mine: number | null; over: { ctx: number; ago: string }[] } | null> {
+  const key = model ? modelKey(model) : ''
+  if (key === '') return null
+  const next = value === 'auto' ? (baseWindowFrom((await currentSettings($)).engineSeen[key], engineNow, true)?.window ?? ruleWindowOf(AUTO_400K_FROM)!) : value
+  if (next >= before.window) return null
+  const line = engineLineOf(next)
+  const ctx = (await read($, usage))?.contextTokens
+  const mine = typeof ctx === 'number' && ctx >= line ? ctx : null
+  const over = isMineOnly ? [] : await otherSessionsOver($, key, line)
+  if (over.length === 0 && (mine === null || isWarned)) return null
+  return { line, mine, over }
+}
 
 let engineDraft: { model: string; value: number } | null = null
 let sliderRev = 0
@@ -2600,6 +2736,7 @@ function dropEngineDraft(): void {
 
 let otherWindows: { id: string; size: number | 'auto' | null }[] = []
 let otherWindowsAt = 0
+let otherWindowsOk = false
 let topWindow: number | null = null
 const OTHER_WINDOWS_MS = 5_000
 
@@ -2616,15 +2753,66 @@ async function readOtherWindows($: EngineInterface): Promise<void> {
     const top = sizeOf(j?.autoCompactWindow)
     otherWindows = out
     topWindow = typeof top === 'number' ? top : null
+    otherWindowsOk = j !== null && typeof j === 'object'
   } catch {
     otherWindows = []
     topWindow = null
+    otherWindowsOk = false
   }
 }
 
 function savedWindowOf(key: string): number | 'auto' | null {
   const own = otherWindows.find(o => modelKey(o.id) === key)?.size ?? null
   return own !== null ? own : topWindow
+}
+
+let savedStuck = ''
+const savedNoticed = new Set<string>()
+
+function savedGapNow(key: string, eng: EngineAuto): number | 'auto' | null {
+  if (!canSetWindow || !otherWindowsOk || key === '' || enginePending) return null
+  const gap = savedGapOf(savedWindowOf(key), eng, contextWindowNow())
+  return gap === null || savedStuck === `${key}|${gap}|${eng.source}|${eng.window}` ? null : gap
+}
+
+async function applySaved($: EngineInterface): Promise<void> {
+  const model = (await read($, usage))?.model ?? ((await $.session.model().catch(() => '')) || '')
+  const key = model ? modelKey(model) : ''
+  otherWindowsAt = 0
+  await readOtherWindows($)
+  await readEngineLine($)
+  const gap = wantNow((await currentSettings($)).engineWant[key], engineAutoNow()) === null ? savedGapNow(key, engineAutoNow()) : null
+  if (gap === null) {
+    $.ui.invalidate('ui.render')
+    return
+  }
+  if (await windowHeld($)) return
+  dropEngineDraft()
+  await setEngineWindow($, gap, { isSaved: true })
+}
+
+async function savedTick($: EngineInterface, model: string): Promise<void> {
+  const key = model ? modelKey(model) : ''
+  const nowModel = (await read($, usage))?.model ?? ''
+  if (key === '' || (nowModel !== '' && modelKey(nowModel) !== key)) return
+  otherWindowsAt = 0
+  await readOtherWindows($)
+  await readEngineLine($)
+  const eng = engineAutoNow()
+  if (wantNow((await currentSettings($)).engineWant[key], eng) !== null) return
+  const gap = savedGapNow(key, eng)
+  const mark = `${key}|${gap}`
+  if (gap === null || savedNoticed.has(mark)) return
+  savedNoticed.add(mark)
+  const text = gap === 'auto' ? L('기본값', 'the default') : fmtTokens(gap)
+  $.ui.toast(
+    L(
+      `${modelName(model)} 의 저장된 최대 컨텍스트(${text})가 이 세션(${fmtTokens(eng.window)})에 안 걸려 있습니다 · 현황 › 컴팩트에서 [적용]`,
+      `The saved max context for ${modelName(model)} (${text}) is not in effect in this session (${fmtTokens(eng.window)}) · press Apply in Overview › Compact`,
+    ),
+    { timeoutMs: 8000 },
+  )
+  $.ui.invalidate('ui.render')
 }
 
 const seenMemo = new Map<string, string>()
@@ -2654,8 +2842,8 @@ async function seenTick($: EngineInterface, total: number | undefined, model: st
   await saveSettings($, { ...s, engineSeen: { ...s.engineSeen, [key]: { window: eng.window, engine: ver } } })
 }
 
-async function setAllWindows($: EngineInterface, value: number | 'auto'): Promise<void> {
-  if (enginePending) return
+async function setAllWindows($: EngineInterface, value: number | 'auto', isWarned = false): Promise<void> {
+  if (await windowHeld($)) return
   const model = (await read($, usage))?.model ?? ((await $.session.model().catch(() => '')) || '')
   const key = model ? modelKey(model) : ''
   otherWindowsAt = 0
@@ -2673,7 +2861,7 @@ async function setAllWindows($: EngineInterface, value: number | 'auto'): Promis
   await saveSettings($, { ...s, engineWant: next })
   dropEngineDraft()
   $.ui.invalidate('ui.render')
-  await setEngineWindow($, typeof value === 'number' ? Math.min(value, contextWindowNow()) : value)
+  await setEngineWindow($, typeof value === 'number' ? Math.min(value, contextWindowNow()) : value, { isWarned })
 }
 
 async function autoInfoOf($: EngineInterface): Promise<AutoPaneInfo> {
@@ -2686,11 +2874,9 @@ async function autoInfoOf($: EngineInterface): Promise<AutoPaneInfo> {
   if (engineDraft !== null && engineDraft.model !== model) dropEngineDraft()
   const eng = engineAutoNow()
   const savedOf = savedWindowOf
-  const baseOf = (id: string) => {
-    const seen = s.engineSeen[id]
-    if (seen !== undefined && seen.engine === engineNow) return seen.window
-    return CURRENT_MODELS.includes(id) ? ruleWindowOf(engineNow) : null
-  }
+  const baseOf = (id: string) => baseWindowFrom(s.engineSeen[id], engineNow, CURRENT_MODELS.includes(id))
+  const want = wantNow(s.engineWant[modelId], eng)
+  if (engineAsk !== null && engineAsk.model !== model) engineAsk = null
   const ids = [...new Set([...CURRENT_MODELS, ...otherWindows.map(o => modelKey(o.id)), ...Object.keys(s.engineWant)])].filter(id => id !== '' && id !== modelId)
   if (setTarget !== '' && setTarget !== 'all' && !ids.includes(setTarget)) {
     setTarget = ''
@@ -2708,14 +2894,24 @@ async function autoInfoOf($: EngineInterface): Promise<AutoPaneInfo> {
     engine: eng,
     model: model ? modelName(model) : L('이 모델', 'this model'),
     modelId,
-    models: ids.map(id => ({ id, name: modelName(id), saved: savedOf(id), want: s.engineWant[id] ?? null, base: baseOf(id) })),
+    models: ids.map(id => {
+      const b = baseOf(id)
+      return { id, name: modelName(id), saved: savedOf(id), want: s.engineWant[id] ?? null, base: b?.window ?? null, ...(b?.isGuess ? { baseGuess: true } : {}) }
+    }),
     isGuess: engineWindowIsGuess(),
-    want: wantNow(s.engineWant[modelId], eng),
+    want,
+    savedGap: want === null ? savedGapNow(modelId, eng) : null,
     smallBelow: await smallBelowNow($),
     windows: engineWindows(),
     canSet: canSetWindow,
     isPending: enginePending,
+    wait: engineWait,
+    isBusy: await windowBusyNow($),
+    isAnswering: (await read($, live)) !== null,
+    fail: engineFail !== null && engineFail.model === model ? engineFail.text : null,
     change: engineChange !== null && engineChange.model === model ? engineChange : null,
+    ask: engineAsk !== null ? { value: engineAsk.value, line: engineAsk.line, mine: engineAsk.mine, over: engineAsk.over } : null,
+    baseNow: eng.source !== 'settings' ? eng.window : (baseOf(modelId)?.window ?? null),
     draft: engineDraft?.value ?? null,
     rev: sliderRev,
     canSlide: !sliderFault,
@@ -2728,30 +2924,40 @@ async function autoInfoOf($: EngineInterface): Promise<AutoPaneInfo> {
 function takeSetSlide($: EngineInterface, data: unknown): void {
   const posted = data !== null && typeof data === 'object' ? (data as { slide?: unknown }).slide : undefined
   const eng = engineAutoNow()
-  const isOpen = !enginePending && eng.isOn && eng.source !== 'env' && canSetWindow && !sliderFault
+  const isBlocked = windowBusy && (setTarget === '' || setTarget === 'all')
+  const isOpen = !enginePending && !isBlocked && eng.isOn && eng.source !== 'env' && canSetWindow && !sliderFault
   const value = !isOpen ? null : setTarget === '' ? snapEngineWindow(posted) : snapWindowTo(posted, ENGINE_WINDOWS[ENGINE_WINDOWS.length - 1]!)
   if (value === null || value !== posted) setRev += 1
-  if (value !== null) setDraft = setTarget === '' && eng.window === value ? null : { target: setTarget, value, model: sliderModel }
+  if (value !== null) {
+    engineFail = null
+    engineAsk = null
+    setDraft = setTarget === '' && eng.window === value ? null : { target: setTarget, value, model: sliderModel }
+  }
   $.ui.invalidate('ui.render')
 }
 
 async function applySetDraft($: EngineInterface): Promise<void> {
+  if (setDraft !== null && (setDraft.target === '' || setDraft.target === 'all') && (await windowHeld($))) return
   const d = setDraft
   dropSetDraft()
   $.ui.invalidate('ui.render')
   if (d === null || d.target !== setTarget) return
-  if (d.target === '') return setEngineWindow($, d.value)
-  if (d.target === 'all') return setAllWindows($, d.value)
+  if (d.target === '') return setEngineWindow($, d.value, { isWarned: true })
+  if (d.target === 'all') return setAllWindows($, d.value, true)
   await setModelWant($, d.target, d.value)
 }
 
 function takeSlide($: EngineInterface, data: unknown): void {
   const posted = data !== null && typeof data === 'object' ? (data as { slide?: unknown }).slide : undefined
   const eng = engineAutoNow()
-  const isOpen = !enginePending && eng.isOn && eng.source !== 'env' && canSetWindow && !sliderFault
+  const isOpen = !enginePending && !windowBusy && eng.isOn && eng.source !== 'env' && canSetWindow && !sliderFault
   const value = isOpen ? snapEngineWindow(posted) : null
   if (value === null || value !== posted) sliderRev += 1
-  if (value !== null) engineDraft = eng.window === value ? null : { model: sliderModel, value }
+  if (value !== null) {
+    engineFail = null
+    engineAsk = null
+    engineDraft = eng.window === value ? null : { model: sliderModel, value }
+  }
   $.ui.invalidate('ui.render')
 }
 
@@ -2789,6 +2995,7 @@ async function applyWant($: EngineInterface): Promise<void> {
   const model = (await read($, usage))?.model ?? ((await $.session.model().catch(() => '')) || '')
   const w = wantNow((await currentSettings($)).engineWant[model ? modelKey(model) : ''], engineAutoNow())
   if (w === null) return wantTick($)
+  if (await windowHeld($)) return
   dropEngineDraft()
   await setEngineWindow($, w)
   await wantTick($)
@@ -2809,26 +3016,69 @@ async function wantTick($: EngineInterface): Promise<void> {
 }
 
 async function applyEngineDraft($: EngineInterface): Promise<void> {
+  if (engineDraft !== null && (await windowHeld($))) return
   const d = engineDraft
   dropEngineDraft()
   $.ui.invalidate('ui.render')
   if (d === null) return
   const model = (await read($, usage))?.model ?? ((await $.session.model().catch(() => '')) || '')
-  if (d.model !== model) return
-  await setEngineWindow($, d.value)
+  if (d.model !== model) {
+    $.ui.toast(L('모델이 바뀌어 적용하지 않았습니다 · 바를 다시 놓아 주세요', 'The model changed, so nothing was applied · set the bar again'), { timeoutMs: 8000 })
+    return
+  }
+  await setEngineWindow($, d.value, { isWarned: true })
 }
 
-async function setEngineWindow($: EngineInterface, value: number | 'auto', isUndo = false): Promise<void> {
+async function confirmEngineAsk($: EngineInterface): Promise<void> {
+  const a = engineAsk
+  if (a === null) return
+  if (await windowHeld($)) return
+  engineAsk = null
+  $.ui.invalidate('ui.render')
+  const model = (await read($, usage))?.model ?? ((await $.session.model().catch(() => '')) || '')
+  if (a.model !== model) {
+    $.ui.toast(L('모델이 바뀌어 적용하지 않았습니다 · 값을 다시 정해 주세요', 'The model changed, so nothing was applied · set the value again'), { timeoutMs: 8000 })
+    return
+  }
+  await setEngineWindow($, a.value, { isUndo: a.isUndo, isSure: true, ...(a.isSaved ? { isSaved: true } : {}) })
+}
+
+async function setEngineWindow($: EngineInterface, value: number | 'auto', opts: { isUndo?: boolean; isSure?: boolean; isWarned?: boolean; isSaved?: boolean } = {}): Promise<void> {
+  const isUndo = opts.isUndo === true
+  const isSaved = opts.isSaved === true
   otherWindowsAt = 0
+  const held = engineAutoNow()
+  if (held.source === 'env' || !held.isOn) return
+  if (enginePending) return windowPendingToast($)
+  const isBusy = await windowBusyNow($)
+  const isAnswering = !isBusy && (await read($, live)) !== null
+  if ((isBusy || isAnswering) && (held.source === 'settings' ? held.window : 'auto') === value) return
+  if (isBusy) return windowBusyToast($)
+  if (isAnswering) return windowAnswerToast($)
+  await readEngineLine($)
   const before = engineAutoNow()
-  if (enginePending || before.source === 'env' || !before.isOn) return
+  if (before.source === 'env' || !before.isOn) return
   const from: number | 'auto' = before.source === 'settings' ? before.window : 'auto'
-  if (from === value) return
+  if (from === value) {
+    $.ui.invalidate('ui.render')
+    return
+  }
   const model = (await read($, usage))?.model ?? ((await $.session.model().catch(() => '')) || '')
   const name = model ? modelName(model) : L('이 모델', 'this model')
+  if (opts.isSure !== true) {
+    const ask = await lowerAskOf($, model, value, before, opts.isWarned === true, isSaved)
+    if (ask !== null) {
+      engineAsk = { model, value, isUndo, ...(isSaved ? { isSaved } : {}), ...ask }
+      $.ui.invalidate('ui.render')
+      return
+    }
+  }
+  engineAsk = null
+  if (enginePending) return
   enginePending = true
+  engineFail = null
+  engineWait = { value }
   $.ui.invalidate('ui.render')
-  if ((await read($, live)) !== null) $.ui.toast(L('답이 끝나면 최대 컨텍스트를 바꿉니다', 'The auto-compact size changes when this answer ends'))
   let reply = ''
   let isRun = true
   try {
@@ -2840,15 +3090,20 @@ async function setEngineWindow($: EngineInterface, value: number | 'auto', isUnd
     log($, `autocompact command failed — ${String(err)}`)
   } finally {
     enginePending = false
+    engineWait = null
   }
   await readEngineLine($)
+  otherWindowsAt = 0
   const after = engineAutoNow()
   const isSet = isRun && (value === 'auto' ? after.source !== 'settings' : after.source === 'settings' && after.window === value)
+  const key = model ? modelKey(model) : ''
+  savedStuck = isSaved && isRun && !isSet ? `${key}|${value}|${after.source}|${after.window}` : ''
   if (isSet) {
-    engineChange = isUndo ? null : { model, from, to: value }
+    engineChange = isUndo || isSaved ? null : { model, from, to: value }
     await dropWant($, model)
-    $.ui.toast(engineChangeText(name, value, after.window, isUndo))
+    $.ui.toast(isSaved ? savedAppliedText(name, value, after.window) : engineChangeText(name, value, after.window, isUndo))
   } else if (isRun) {
+    engineFail = { model, text: reply }
     $.ui.toast(L(`최대 컨텍스트를 바꾸지 못했습니다${reply ? ` · ${reply}` : ''}`, `Could not change the auto-compact size${reply ? ` · ${reply}` : ''}`), { timeoutMs: 8000 })
   } else {
     $.ui.toast(L('여기서는 최대 컨텍스트를 바꾸지 못했습니다. Claude 설정의 Auto-compact window 또는 /autocompact 로 바꿉니다', 'Could not change the auto-compact size from here. Use Auto-compact window in Claude settings, or /autocompact'), { timeoutMs: 8000 })
@@ -3510,10 +3765,11 @@ function autoPaneActs($: EngineInterface): AutoPaneActions {
     },
     undoEngineWindow: () => {
       dropEngineDraft()
-      void (engineChange ? setEngineWindow($, engineChange.from, true) : Promise.resolve())
+      void (engineChange ? setEngineWindow($, engineChange.from, { isUndo: true }) : Promise.resolve())
     },
     applyEngineDraft: () => void applyEngineDraft($),
     cancelEngineDraft: () => {
+      engineFail = null
       dropEngineDraft()
       $.ui.invalidate('ui.render')
     },
@@ -3521,12 +3777,18 @@ function autoPaneActs($: EngineInterface): AutoPaneActions {
     setAllWindows: value => void setAllWindows($, value).catch(() => {}),
     clearModelWant: id => void setModelWant($, id, null).catch(() => {}),
     applyWant: () => void applyWant($).catch(() => {}),
+    applySaved: () => void applySaved($).catch(() => {}),
     pickSetTarget: target => {
       setTarget = target === 'now' ? '' : target
       dropSetDraft()
       $.ui.invalidate('ui.render')
     },
     applySetDraft: () => void applySetDraft($).catch(() => {}),
+    confirmEngineAsk: () => void confirmEngineAsk($).catch(() => {}),
+    cancelEngineAsk: () => {
+      engineAsk = null
+      $.ui.invalidate('ui.render')
+    },
     cancelSetDraft: () => {
       dropSetDraft()
       $.ui.invalidate('ui.render')
@@ -3844,6 +4106,7 @@ export const register: Register = on => {
     if (e.agentId === undefined) await autoEvent($, { type: 'step', turnId: e.turnId }).catch(() => {})
     if (e.agentId === undefined && e.index === 0) void watchUltra($, e.turnId).catch(() => {})
     const before = await ledgerMark($).catch(() => null)
+    const startAt = e.agentId === undefined ? await $.clock.now() : null
     const result = yield* next(e)
     if (e.agentId === undefined && typeof result.answer === 'string' && result.answer.trim() !== '') {
       lastStepAnswer = result.answer
@@ -3863,7 +4126,10 @@ export const register: Register = on => {
         const t = result.usage
         const sum = t.input_tokens + t.cache_read_input_tokens + t.cache_creation_input_tokens
         const ctxNow = stepCtxOf(t, result.serverToolUses, lastCtxOf(await readFlow($)))
-        if (cost) await recordStep($, e.turnId, cost, t, ctxNow, stepLabel(result.toolUses), t.model, e.effort, switchedFrom)
+        const afterAdvisor = lastMainAdvisor
+        lastMainAdvisor = advisorCallsOf(result.serverToolUses) > 0
+        if (cost) await recordStep($, e.turnId, cost, t, ctxNow, stepLabel(result.toolUses), t.model, e.effort, switchedFrom, startAt, afterAdvisor)
+        void shareAdvisorOnce($, ctxNow).catch(() => {})
         const justMeasured = cost && ctxNow === sum ? compactJustMeasured(await readFlow($)) : null
         if (justMeasured) void measureFixed($, justMeasured.atMs, t.cache_read_input_tokens).catch(() => {})
         if (measureAfterCompact) {

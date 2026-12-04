@@ -308,7 +308,10 @@ export function drawPaneMain(ui: Ui, surface: string, d: PaneMainData, act: Pane
     applyEngineDraft: act.applyEngineDraft,
     cancelEngineDraft: act.cancelEngineDraft,
     applyWant: act.applyWant,
+    applySaved: act.applySaved,
     clearModelWant: act.clearModelWant,
+    confirmEngineAsk: act.confirmEngineAsk,
+    cancelEngineAsk: act.cancelEngineAsk,
   }
   const timingEl = (mode: 'simple' | 'detail') =>
     inPreview(() => drawCompactTiming(timingAct, ui, sPane, opt, u?.contextTokens ?? null, surface, cols - CARD_INSET, { ttl: ttlOf(u), measured: u?.cacheTtlMeasured === true, config: null }, mode, d.timingErr, d.open, d.auto, 'pane'))

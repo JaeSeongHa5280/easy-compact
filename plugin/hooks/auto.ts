@@ -338,6 +338,25 @@ export function ruleWindowOf(version: string | null | undefined): number | null 
   return versionGt(AUTO_400K_FROM, version) ? 1_000_000 : 400_000
 }
 
+export function baseWindowFrom(seen: { window: number; engine: string } | undefined, engine: string | null, isCurrent: boolean): { window: number; isGuess: boolean } | null {
+  if (seen !== undefined && seen.engine === engine) return { window: seen.window, isGuess: false }
+  const rule = isCurrent ? ruleWindowOf(engine) : null
+  return rule === null ? null : { window: rule, isGuess: true }
+}
+
+export function savedGapOf(saved: number | 'auto' | null, eng: { isKnown: boolean; isOn: boolean; source: string; window: number }, cap: number): number | 'auto' | null {
+  if (!eng.isKnown || !eng.isOn || (eng.source !== 'settings' && eng.source !== 'auto')) return null
+  if (saved === null || saved === 'auto') return eng.source === 'settings' ? 'auto' : null
+  const v = Math.min(saved, cap)
+  return eng.window === v ? null : v
+}
+
+export function savedAppliedText(model: string, to: number | 'auto', window: number): string {
+  const ko = to === 'auto' ? `기본값(${fmtTokens(window)})` : fmtTokens(to)
+  const en = to === 'auto' ? `the default (${fmtTokens(window)})` : fmtTokens(to)
+  return L(`이 세션에 ${model} 의 저장된 값을 걸었습니다 · ${ko}`, `Applied the saved value for ${model} to this session · ${en}`)
+}
+
 export type EngineChange = { model: string; from: number | 'auto'; to: number | 'auto' }
 
 export function engineSizeText(value: number | 'auto', window: number | null, isGuess = false): string {
@@ -355,5 +374,8 @@ export function engineChangeText(model: string, to: number | 'auto', window: num
   const en = to === 'auto' ? `the default (${fmtTokens(window)})` : fmtTokens(to)
   return isUndo
     ? L(`${model} 의 최대 컨텍스트를 ${ko} 되돌렸습니다`, `Max context for ${model} is back to ${en}`)
-    : L(`${model} 의 최대 컨텍스트를 ${ko} 바꿨습니다 · 이 모델을 쓰는 세션에 적용`, `Max context for ${model} is now ${en} · applies to sessions on ${model}`)
+    : L(
+        `${model} 의 최대 컨텍스트를 ${ko} 바꿨습니다 · 저장했고 이 세션엔 바로 걸립니다 · 열려 있는 다른 ${model} 세션은 그 세션에서 [적용]`,
+        `Max context for ${model} is now ${en} · saved and applied to this session · in other open ${model} sessions, press Apply there`,
+      )
 }
