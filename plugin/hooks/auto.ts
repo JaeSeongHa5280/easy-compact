@@ -357,7 +357,14 @@ export function savedAppliedText(model: string, to: number | 'auto', window: num
   return L(`이 세션에 ${model} 의 저장된 값을 걸었습니다 · ${ko}`, `Applied the saved value for ${model} to this session · ${en}`)
 }
 
-export type EngineChange = { model: string; from: number | 'auto'; to: number | 'auto' }
+export function savedAutoText(model: string, to: number): string {
+  return L(
+    `다른 세션에서 올린 ${model} 의 최대 컨텍스트를 이 세션에도 걸었습니다 · ${fmtTokens(to)}`,
+    `Applied the max context raised in another session for ${model} to this session too · ${fmtTokens(to)}`,
+  )
+}
+
+export type EngineChange = { model: string; from: number | 'auto'; to: number | 'auto'; isRaise?: boolean }
 
 export function engineSizeText(value: number | 'auto', window: number | null, isGuess = false): string {
   if (value !== 'auto') return fmtTokens(value)
@@ -369,11 +376,15 @@ export function towardText(size: string): string {
   return `${size} ${/[kK]$/.test(size) ? '로' : '으로'}`
 }
 
-export function engineChangeText(model: string, to: number | 'auto', window: number, isUndo: boolean): string {
+export function engineChangeText(model: string, to: number | 'auto', window: number, isUndo: boolean, isRaise = false): string {
   const ko = to === 'auto' ? `기본값(${fmtTokens(window)})으로` : towardText(fmtTokens(to))
   const en = to === 'auto' ? `the default (${fmtTokens(window)})` : fmtTokens(to)
-  return isUndo
-    ? L(`${model} 의 최대 컨텍스트를 ${ko} 되돌렸습니다`, `Max context for ${model} is back to ${en}`)
+  if (isUndo) return L(`${model} 의 최대 컨텍스트를 ${ko} 되돌렸습니다`, `Max context for ${model} is back to ${en}`)
+  return isRaise
+    ? L(
+        `${model} 의 최대 컨텍스트를 ${ko} 바꿨습니다 · 저장했고 이 세션엔 바로 걸립니다 · 값이 더 작은 다른 ${model} 세션은 그 세션을 열 때 따라갑니다`,
+        `Max context for ${model} is now ${en} · saved and applied to this session · other ${model} sessions with a smaller value follow when you open them`,
+      )
     : L(
         `${model} 의 최대 컨텍스트를 ${ko} 바꿨습니다 · 저장했고 이 세션엔 바로 걸립니다 · 열려 있는 다른 ${model} 세션은 그 세션에서 [적용]`,
         `Max context for ${model} is now ${en} · saved and applied to this session · in other open ${model} sessions, press Apply there`,

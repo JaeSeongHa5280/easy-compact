@@ -202,7 +202,7 @@ export type StepDetail = {
 
 export type CostParts = { read: number; write: number; output: number; input: number; usd: number }
 
-export type RewriteWhy = { k: 'cold'; mins: number } | { k: 'model' } | { k: 'advisor' }
+export type RewriteWhy = { k: 'cold'; mins: number; ttl?: number } | { k: 'model' | 'advisor' | 'early' | 'tools' | 'changed' | 'unknown' }
 
 export type StepSwitch = { at: number; kind: 'model' | 'effort'; from: string; to: string }
 

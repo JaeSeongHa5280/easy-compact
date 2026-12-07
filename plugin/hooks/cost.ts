@@ -318,21 +318,41 @@ export const ADVISOR_OVERLAP_MAX = 0.5
 export function rewriteWhyOf(o: { tokens: number; prevCtx: number; prevModel: string | undefined; model: string; idleMs: number | null; ttlMin: number; afterAdvisor: boolean }): RewriteWhy | null {
   if (o.tokens <= 0) return null
   if (o.prevModel && modelKey(o.prevModel) !== modelKey(o.model)) return { k: 'model' }
-  if (o.idleMs !== null && o.idleMs >= 0 && Math.floor(o.ttlMin - o.idleMs / 60000) <= 0) return { k: 'cold', mins: Math.round(o.idleMs / 60000) }
+  if (o.idleMs !== null && o.idleMs >= 0 && Math.floor(o.ttlMin - o.idleMs / 60000) <= 0) return { k: 'cold', mins: Math.round(o.idleMs / 60000), ttl: o.ttlMin }
   if (o.afterAdvisor && o.tokens < o.prevCtx * ADVISOR_OVERLAP_MAX) return { k: 'advisor' }
   return null
 }
 
+export const EARLY_EXPIRE = 50 / 60
+
+export function rewriteWhyFrom(reason: string | null, idleMs: number | null, ttlMin: number): RewriteWhy {
+  if (reason === 'model_changed') return { k: 'model' }
+  if (reason === 'tools_changed') return { k: 'tools' }
+  if (reason === 'system_changed' || reason === 'messages_changed') return { k: 'changed' }
+  return { k: idleMs !== null && idleMs / 60000 >= ttlMin * EARLY_EXPIRE ? 'early' : 'unknown' }
+}
+
 export function rewriteWhyText(why: unknown): string {
-  const w = why !== null && typeof why === 'object' ? (why as { k?: unknown; mins?: unknown }) : null
-  if (w?.k === 'model') return L('모델 바꿈', 'model switched')
-  if (w?.k === 'advisor') return L('advisor 뒤', 'after advisor')
-  if (w?.k !== 'cold' || typeof w.mins !== 'number' || !Number.isFinite(w.mins)) return ''
-  const m = Math.max(0, Math.round(w.mins))
-  const h = Math.floor(m / 60)
-  const d = Math.floor(h / 24)
-  const idle = d > 0 ? L(`${d}일`, `${d}d`) : h > 0 ? (m % 60 > 0 ? L(`${h}시간 ${m % 60}분`, `${h}h ${m % 60}m`) : L(`${h}시간`, `${h}h`)) : L(`${m}분`, `${m}m`)
-  return L(`식음 ${idle}`, `cold · idle ${idle}`)
+  const w = why !== null && typeof why === 'object' ? (why as { k?: unknown; ttl?: unknown }) : null
+  switch (w?.k) {
+    case 'cold':
+      if (w.ttl === 60) return L('1시간 지나 만료됨', 'expired after 1h')
+      return w.ttl === 5 ? L('5분 지나 만료됨', 'expired after 5m') : L('만료됨', 'expired')
+    case 'early':
+      return L('일찍 만료됨', 'expired early')
+    case 'model':
+      return L('모델 바꿈', 'model switched')
+    case 'advisor':
+      return L('advisor 부른 뒤', 'after advisor')
+    case 'tools':
+      return L('도구 목록 바뀜', 'tool list changed')
+    case 'changed':
+      return L('앞 내용 바뀜', 'earlier content changed')
+    case 'unknown':
+      return L('까닭 모름', 'reason unknown')
+    default:
+      return ''
+  }
 }
 
 export const ADVISOR_REPLY_TOKENS = 10_000

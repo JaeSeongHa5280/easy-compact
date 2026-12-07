@@ -4,6 +4,21 @@ All notable changes to easy-compact. Versions follow [Semantic Versioning](https
 
 **Update:** send Claude `Update this plugin: easy-compact (claude plugin marketplace update easy-compact, then claude plugin update easy-compact@easy-compact)`, or run those two lines in a shell, then restart Claude — see [Update](README.md#update).
 
+## [2.2.1] — 2026-12-07
+
+***Cache rewrite* now gives its reason in plain words, including where it used to give none. A max context raised in another session is followed on its own.**
+
+### Added
+- **Four more reasons for a cache rewrite** — questions that used to show only an amount now say *tool list changed* (an MCP server connecting, for example), *earlier content changed* (the instructions or earlier messages), *expired early* (close to the end of the cache lifetime) or *reason unknown*. The reason comes from the session record, where it is written with that response, so it can show a few seconds late. When the record has none either, it says *reason unknown*. It looks only when one request rewrote $0.25 or more.
+- **Following a raised max context** (desktop app) — when you raise and save the max context in one session, sessions on the same model with a smaller value take the same value when you open them, while they are idle, or after an answer ends. That conversation gets one `/autocompact` line and a note: *Applied the max context raised in another session for Opus 5.5 to this session too · 500k*. A lowered value could make a session compact soon, so it still takes **[Apply]** in that session. It doesn't change anything while a *Not applied* or *Waiting* value is there, while your input holds text, while compacting, or while Easy Auto is saving and compacting.
+
+### Changed
+- **The wording of the reasons** — *cold · idle 16h 31m* is now *expired after 1h* (*expired after 5m* with a 5-minute cache): why the cache was gone, not how long the session was idle. Questions recorded by 2.2.0 show *expired* only.
+- **A label on the card before you apply** — after you drag the slider in the Overview tab and before you apply, the Compact card starts with *If applied · at 500k*, to tell it from the context card at the top (the value now).
+
+### Fixed
+- **An error line left in the conversation** — opening the pane while no screen was attached left a `ui.open: no-surface` line in the conversation.
+
 ## [2.2.0] — 2026-12-05
 
 **Changing the max context now shows what takes effect in which session, and *cache rewrite* says why.** A saved value may not take effect right away in other sessions that were already open (seen in our records), so there is a row to set it in that session. Lowering the value asks once more when another session could soon compact, and the value doesn't change while compacting or while an answer is running.

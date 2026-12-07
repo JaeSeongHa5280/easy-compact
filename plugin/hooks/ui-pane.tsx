@@ -346,7 +346,7 @@ export function drawPaneMain(ui: Ui, surface: string, d: PaneMainData, act: Pane
       {allTop}
       {drawNow(ui, surface, u, nowMs, d.widthPx, perm, inputsNow, foldOf('now'), modelLine, colors)}
       {history}
-      {drawCompactCard(ui, flowParts, effEl, foldOf('compact'), timingEl('detail'))}
+      {drawCompactCard(ui, flowParts, effEl, foldOf('compact'), timingEl('detail'), pv?.engine.window ?? null)}
       {refShown}
       {allBottom}
     </Box>

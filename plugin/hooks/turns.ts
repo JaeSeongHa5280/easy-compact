@@ -1,4 +1,4 @@
-import type { CostParts, EffortOutput, LiveTurn, QuestionCells, StepDetail, StepSwitch, Tokens, TurnsOlder, TurnSummary } from '../types'
+import type { CostParts, EffortOutput, LiveTurn, QuestionCells, RewriteWhy, StepDetail, StepSwitch, Tokens, TurnsOlder, TurnSummary } from '../types'
 import { costOf, dayOf, engineOfLine, modelKey, tailOf } from './cost'
 import { advisorTokensOf } from './flow'
 import type { AdvisorCall, FlowRecord } from './flow'
@@ -321,6 +321,15 @@ export function trimDetails(details: readonly StepDetail[], max: number): StepDe
   const advisor = details.findIndex(d => d.advisor)
   const cut = details.slice(-max)
   return advisor < 0 || advisor >= details.length - max ? cut : [details[advisor]!, ...cut.slice(1)]
+}
+
+export function withRewriteWhy<T extends { rewriteWhy?: RewriteWhy; rewriteTop?: number; details?: StepDetail[] }>(turn: T, rewrite: number, why: RewriteWhy): T {
+  const top = turn.rewriteTop ?? Math.max(0, ...(turn.details ?? []).map(d => d.rewrite ?? 0))
+  return {
+    ...turn,
+    ...(turn.details ? { details: turn.details.map(d => (d.rewrite === rewrite && !d.rewhy ? { ...d, rewhy: why } : d)) } : {}),
+    ...(!turn.rewriteWhy && rewrite >= top ? { rewriteWhy: why } : {}),
+  }
 }
 
 export function advisorModelSum(details: readonly StepDetail[] | undefined): number {

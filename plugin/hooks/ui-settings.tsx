@@ -1474,7 +1474,7 @@ export function drawCompactTiming(
     R && R.change ? (
       <Box key="engine-window-change" columnGap={1} alignItems="center" flexWrap="wrap">
         <Text dimColor wrap="wrap">
-          {engineChangeText(R.model, R.change.to, R.engine.window, false)}
+          {engineChangeText(R.model, R.change.to, R.engine.window, false, R.change.isRaise === true)}
         </Text>
         <Button key="engine-window-undo" label={L('되돌리기', 'Undo')} variant="secondary" onPress={() => act.undoEngineWindow?.()} />
       </Box>
@@ -1631,18 +1631,23 @@ export function drawCompactTiming(
   const draftNote = !R
     ? ''
     : tKind === 'now'
-      ? L(
-          `누르면 대화에 /autocompact 한 줄이 남고, ${R.model} 모델 값으로 저장되어 이 세션엔 바로 걸립니다. 열려 있는 다른 ${R.model} 세션엔 바로 안 걸릴 수 있어, 그 세션에서 [적용]을 누르면 걸립니다.`,
-          `Pressing it leaves one /autocompact line in the chat, saves the value for ${R.model} and applies it to this session right away. Other open ${R.model} sessions may not pick it up right away; pressing Apply there applies it.`,
-        )
+      ? tDraft !== null && tDraft > R.engine.window
+        ? L(
+            `누르면 대화에 /autocompact 한 줄이 남고, ${R.model} 모델 값으로 저장되어 이 세션엔 바로 걸립니다. 값이 더 작은 다른 ${R.model} 세션은 그 세션을 열 때 따라갑니다.`,
+            `Pressing it leaves one /autocompact line in the chat, saves the value for ${R.model} and applies it to this session right away. Other ${R.model} sessions with a smaller value follow when you open them.`,
+          )
+        : L(
+            `누르면 대화에 /autocompact 한 줄이 남고, ${R.model} 모델 값으로 저장되어 이 세션엔 바로 걸립니다. 열려 있는 다른 ${R.model} 세션엔 바로 안 걸릴 수 있어, 그 세션에서 [적용]을 누르면 걸립니다.`,
+            `Pressing it leaves one /autocompact line in the chat, saves the value for ${R.model} and applies it to this session right away. Other open ${R.model} sessions may not pick it up right away; pressing Apply there applies it.`,
+          )
       : tKind === 'other'
         ? L(
             `지금은 아무것도 바뀌지 않습니다. ${tName} 세션에서 [적용]을 눌러야 바뀝니다.`,
             `Nothing changes now. It changes when you press Apply in a ${tName} session.`,
           )
         : L(
-            `${R.model} 모델 값은 저장되어 이 세션엔 바로 걸리고, 나머지 모델은 정해 두기만 합니다. 열려 있는 다른 세션엔 바로 안 걸릴 수 있어, 그 세션에서 [적용]을 누르면 걸립니다.`,
-            `The value for ${R.model} is saved and applied to this session right away; the other models only keep it waiting. Other open sessions may not pick it up right away; pressing Apply there applies it.`,
+            `${R.model} 모델 값은 저장되어 이 세션엔 바로 걸리고, 나머지 모델은 정해 두기만 합니다. 열려 있는 다른 세션은 값이 올라가면 그 세션을 열 때 따라가고, 내려가면 그 세션에서 [적용]을 눌러야 걸립니다.`,
+            `The value for ${R.model} is saved and applied to this session right away; the other models only keep it waiting. Other open sessions follow a raised value when you open them; a lowered value applies when you press Apply there.`,
           )
   const draftOver = tDraft !== null && tKind !== 'other' && ctxNow !== null && ctxNow > 0 && ctxNow >= engineLineOf(tDraft)
   const setDraftBand =
@@ -1709,6 +1714,7 @@ export function drawCompactTiming(
   const gapVal = wantVal === null && R?.isPending !== true ? (R?.savedGap ?? null) : null
   const gapNextLine = gapVal === null ? null : gapVal === 'auto' ? (typeof R?.baseNow === 'number' ? engineLineOf(R.baseNow) : null) : engineLineOf(gapVal)
   const gapOver = gapNextLine !== null && ctxNow !== null && ctxNow > 0 && ctxNow >= gapNextLine
+  const gapRaise = R !== null && typeof gapVal === 'number' && gapVal > R.engine.window && onDesktop()
   const savedLine =
     R && gapVal !== null ? (
       <Box key="engine-saved" flexDirection="column">
@@ -1726,13 +1732,22 @@ export function drawCompactTiming(
         </Box>
         {dimLine(
           'engine-saved-note',
-          L(
-            'Claude 설정에 저장된 이 모델의 값이 이 세션엔 아직 안 걸려 있습니다(다른 세션에서 바꿨을 수 있습니다). [적용]은 이 세션만 저장된 값으로 맞춥니다.',
-            'The value saved in Claude settings for this model is not in effect in this session yet (it may have been changed in another session). Apply sets only this session to the saved value.',
-          ),
+          gapRaise
+            ? L(
+                'Claude 설정에 저장된 이 모델의 값이 이 세션엔 아직 안 걸려 있습니다(다른 세션에서 올렸을 수 있습니다). 더 큰 값이라 이 세션이 쉬면 저절로 맞춥니다. 지금 [적용]을 눌러도 됩니다.',
+                'The value saved in Claude settings for this model is not in effect in this session yet (it may have been raised in another session). It is larger, so this session follows it on its own when idle. You can also press Apply now.',
+              )
+            : L(
+                'Claude 설정에 저장된 이 모델의 값이 이 세션엔 아직 안 걸려 있습니다(다른 세션에서 바꿨을 수 있습니다). [적용]은 이 세션만 저장된 값으로 맞춥니다.',
+                'The value saved in Claude settings for this model is not in effect in this session yet (it may have been changed in another session). Apply sets only this session to the saved value.',
+              ),
         )}
         {wantHold !== '' ? dimLine('engine-saved-hold', wantHold) : null}
-        {wantHold === '' && !isBusyNow && isAnsweringNow ? dimLine('engine-saved-answering', answerText, 'warning') : null}
+        {wantHold === '' && !isBusyNow && isAnsweringNow
+          ? gapRaise
+            ? dimLine('engine-saved-answering', L('답이 끝나면 저절로 맞춥니다.', 'It follows on its own once the answer ends.'))
+            : dimLine('engine-saved-answering', answerText, 'warning')
+          : null}
         {wantCanApply && gapOver ? dimLine('engine-saved-over', overText(ctxNow!, gapNextLine!), 'warning') : null}
       </Box>
     ) : null
@@ -1851,8 +1866,8 @@ export function drawCompactTiming(
           'engine-window-pick',
           sizeName,
           L(
-            'Claude 설정의 Auto-compact window 와 같은 값입니다. 모델마다 따로 저장됩니다. 실제로 컴팩트가 걸리는 크기는 이 값보다 조금 앞입니다. 모델을 고르고 값을 정합니다. 지금 세션의 모델은 저장되어 이 세션엔 바로 걸리고, 다른 모델은 정해 두기만 합니다. 열려 있는 다른 세션엔 저장된 값이 바로 안 걸릴 수 있어, 그 세션에서 [적용]을 누르면 걸립니다. 값을 정하지 않은 모델은 Claude Code 의 기본값을 따릅니다. 맨 아래 줄의 숫자는 그 모델 세션에서 본 값이고, 본 적이 없으면 Claude Code 문서의 기본값(「약」을 붙임)이라 실제와 다를 수 있습니다. 정한 값을 없애려면 「기본값으로」를 누릅니다.',
-            'The same value as Auto-compact window in Claude settings, saved per model. Compaction actually starts a little before this value. Pick a model and set a value. For the model of this session the value is saved and applied to this session right away; other models only keep the value waiting. Other open sessions may not pick up the saved value right away; pressing Apply in that session applies it. A model with no value set follows the Claude Code default. The numbers on the bottom line are the ones seen in a session on each model, or the documented default (marked ~) if none was seen, so they may differ. To drop a value you set, press Back to default.',
+            'Claude 설정의 Auto-compact window 와 같은 값입니다. 모델마다 따로 저장됩니다. 실제로 컴팩트가 걸리는 크기는 이 값보다 조금 앞입니다. 모델을 고르고 값을 정합니다. 지금 세션의 모델은 저장되어 이 세션엔 바로 걸리고, 다른 모델은 정해 두기만 합니다. 열려 있는 다른 세션은 저장된 값이 더 크면 그 세션을 열 때 따라가고, 더 작으면 그 세션에서 [적용]을 눌러야 걸립니다. 값을 정하지 않은 모델은 Claude Code 의 기본값을 따릅니다. 맨 아래 줄의 숫자는 그 모델 세션에서 본 값이고, 본 적이 없으면 Claude Code 문서의 기본값(「약」을 붙임)이라 실제와 다를 수 있습니다. 정한 값을 없애려면 「기본값으로」를 누릅니다.',
+            'The same value as Auto-compact window in Claude settings, saved per model. Compaction actually starts a little before this value. Pick a model and set a value. For the model of this session the value is saved and applied to this session right away; other models only keep the value waiting. Other open sessions follow a larger saved value when you open them; a smaller one applies when you press Apply in that session. A model with no value set follows the Claude Code default. The numbers on the bottom line are the ones seen in a session on each model, or the documented default (marked ~) if none was seen, so they may differ. To drop a value you set, press Back to default.',
           ),
           sizeControl,
           sizeControl === null ? 0 : canPick ? choiceW(targetOpts.map(o => o.label)) + 2 : 14 + widthOf(modelTag, isTerminal) + 10,

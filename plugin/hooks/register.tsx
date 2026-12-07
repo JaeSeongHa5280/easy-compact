@@ -53,8 +53,10 @@ import {
   retroUsd,
   modelKey,
   ratesFor,
+  REWRITE_NOTE_USD,
   rewriteOf,
   rewriteTokensOf,
+  rewriteWhyFrom,
   rewriteWhyOf,
   advisorOnceUsd,
   tailOf,
@@ -91,14 +93,14 @@ import {
   OUTPUT_GUESS,
   SUMMARY_GUESS,
 } from './optimal'
-import { afterGuess, afterInNowTokens, compactJustMeasured, compactSince, compactSummary, costScanFromLines, costScanOf, fitTokens, fixedHintOf, fixedOf, flowFromRecords, judgeMeasure, judgeOwn, judgeRequest, lacksModels, lastBoundaryAfter, lastCtxOf, lastMainTtl, advisorCallsIn, advisorModelsByIds, parseAdvisorCalls, parseAdvisorModels, MAX_POINTS, mergeMeasured, parseFlowFile, pendingCompact, recordsFromLines, restoredOf, scanTranscript, serializeFlow, sharedFor, syncCompactAfter, extraPerCall, ultraStateOf, withPoint, withQuestion, recordsFromTranscript, stepCtxOf } from './flow'
+import { afterGuess, afterInNowTokens, compactJustMeasured, compactSince, compactSummary, costScanFromLines, costScanOf, fitTokens, fixedHintOf, fixedOf, flowFromRecords, judgeMeasure, judgeOwn, judgeRequest, lacksModels, lastBoundaryAfter, lastCtxOf, lastMainTtl, missReasonIn, advisorCallsIn, advisorModelsByIds, parseAdvisorCalls, parseAdvisorModels, MAX_POINTS, mergeMeasured, parseFlowFile, pendingCompact, recordsFromLines, restoredOf, scanTranscript, serializeFlow, sharedFor, syncCompactAfter, extraPerCall, ultraStateOf, withPoint, withQuestion, recordsFromTranscript, stepCtxOf } from './flow'
 import type { AdvisorCall, Boundary, CompactResultLike } from './flow'
 import type { CostScan, FixedStored, Flow, FlowRecord } from './flow'
 import type { Tokens } from './cost'
 import { APP_MIN_USD, agentPart, agentSum, attachHead, continuedName, ctxNumText, setPctWindow, effortSplit, PLUGIN_SENT, promptHead, stepLabel, paneTitle, agoText } from './text'
 import type { AttachCounts } from './text'
 import { kindDirect, kindTidy, compactKindOf, markGo, tidyPrompt, compactKeep, directKeep, tidyVerdict, autoTurnOf, autoSavePrompt, autoContinuePrompt, autoCompactKeep, kindAuto, kindAutoSave, isAutoSaveKind, kindClearSave, isClearSaveKind, isClearSavePrompt, clearSavePrompt, clearVerdict, markClearGo } from './tidy'
-import { autoBarTip, autoChipText, autoDraftNote, autoFromStore, autoKey, autoLossOf, autoNoteText, autoStep, autoToggleNote, baseWindowFrom, engineChangeText, freshAuto, isAutoActive, lineLeft, ruleWindowOf, savedAppliedText, savedGapOf, AUTO_400K_FROM } from './auto'
+import { autoBarTip, autoChipText, autoDraftNote, autoFromStore, autoKey, autoLossOf, autoNoteText, autoStep, autoToggleNote, baseWindowFrom, engineChangeText, freshAuto, isAutoActive, lineLeft, ruleWindowOf, savedAppliedText, savedAutoText, savedGapOf, AUTO_400K_FROM } from './auto'
 import type { EngineChange } from './auto'
 import type { AutoAction, AutoEvent, AutoFacts, AutoMachine } from './auto'
 import { drawAutoNote } from './ui-auto'
@@ -124,7 +126,7 @@ import type { Lang } from './i18n'
 import { changeRange, changelogItems, changelogVersionsBetween, engineBelow, installedFrom, marketVersionOf, MIN_ENGINE, pluginDataId, syncedFrom, versionGt } from './paths'
 import type { AutoPaneActions, AutoPaneInfo, SettingsActions, SettingsTab } from './ui-settings'
 import type { AutoZone, EngineAuto } from './settings'
-import { advisorCallsOf, advisorModelSum, agentRunFromText, cellScopeOf, fillAdvisorModels, foldOlder, nextEffortOutput, nextQuestionCells, nextSwitches, NO_OLDER, olderFromRebuilt, olderOf, parseTurnsFile, parseTurnsOlder, serializeTurns, TURNS_KEEP, trimDetails, turnsFromRecords, withAdvisorModelsUpTo, withAdvisorStep, withAgentStep, withAppStep, withCellScopes } from './turns'
+import { advisorCallsOf, advisorModelSum, agentRunFromText, cellScopeOf, fillAdvisorModels, foldOlder, nextEffortOutput, nextQuestionCells, nextSwitches, NO_OLDER, olderFromRebuilt, olderOf, parseTurnsFile, parseTurnsOlder, serializeTurns, TURNS_KEEP, trimDetails, turnsFromRecords, withAdvisorModelsUpTo, withAdvisorStep, withAgentStep, withAppStep, withCellScopes, withRewriteWhy } from './turns'
 import { AFTER_KEY, FIXED_KEY, SHARED_KEY, AGENT_LIST_TRIES, AGENT_QUIET_MS, APPLY_TOTAL_MS, APP_FIX_MS, CARDS_OPEN_DEFAULT, CHECK_TOTAL_MS, CTX_RANK, DIAG_CLOSED, GAUGE_NOTE_KEY, GAUGE_NOTE_MS, GAUGE_SHRINK_MS, KEPT_KEY, LEDGER_COMPACTS_MAX, LIMITS_FILE, MIX_KEY, OLD_DEFAULT_RANGE, OUTPUT_KEY, PANE, PANE_AUTO_KEEP, PANE_AUTO_KEY, PANE_EVENT_KEY, PANE_MODE_KEY, PER_Q_MIN, PER_Q_WINDOW, READ_LIMIT, SAVE_KEEP, SEEN_VERSION_KEY, SETTINGS_OPEN_DEFAULT, SPEND_RETRY_MS, SUMMARY_KEY, UPDATE_GRACE_MS, UPDATE_IDLE, URGENCY_RANK, agentInfo, freshestLimits, listedAgents, paneLog, parseSharedLimits, sessRankOf, spendColors } from './state'
 import type { PaneEvent, Urgency } from './state'
 
@@ -1339,6 +1341,7 @@ async function syncPane($: EngineInterface): Promise<void> {
     return
   }
   if (want === have && isOpen) return
+  if (await $.session.surfaces().then(s => s.length === 0, () => false)) return
   if (want === 'usage') await refreshUsage($, { categories: false, pushHistory: false })
   await update($, paneView, () => want)
   void refreshSpend($).catch(() => {})
@@ -1725,6 +1728,8 @@ async function recordStep(
   const prevCtx = lastCtxOf(flow)
   const rewrite = rewriteOf(tokens, model, prevCtx, ttlUsed, null, engineNow)
   const prevPoint = flow.points[flow.points.length - 1]
+  const idleMs = startAt !== null && prevPoint ? startAt - prevPoint.atMs : null
+  const ttlMin = prevPoint?.ttl ?? ttlUsed
   const rewhy =
     rewrite > 0 && prevCtx !== null
       ? rewriteWhyOf({
@@ -1732,8 +1737,8 @@ async function recordStep(
           prevCtx,
           prevModel: prevPoint?.model,
           model,
-          idleMs: startAt !== null && prevPoint ? startAt - prevPoint.atMs : null,
-          ttlMin: prevPoint?.ttl ?? ttlUsed,
+          idleMs,
+          ttlMin,
           afterAdvisor,
         })
       : null
@@ -1769,6 +1774,49 @@ async function recordStep(
       outputByEffort: nextEffortOutput(base.outputByEffort, effortText, cost.output),
     }
   })
+  if (!rewhy && rewrite >= REWRITE_NOTE_USD) askMissReason($, { turnId, rewrite, tokens, idleMs, ttlMin })
+}
+
+type MissAsk = { turnId: string; rewrite: number; tokens: Tokens; idleMs: number | null; ttlMin: number }
+
+const MISS_WAITS = [500, 3_000, 10_000]
+
+function askMissReason($: EngineInterface, ask: MissAsk, attempt = 0): void {
+  const wait = MISS_WAITS[attempt]
+  if (wait === undefined) return
+  try {
+    $.clock.after(wait, () => {
+      void fillMissReason($, ask)
+        .catch(err => {
+          log($, `cache miss reason read failed — ${String(err)}`)
+          return false
+        })
+        .then(isDone => {
+          if (!isDone) askMissReason($, ask, attempt + 1)
+        })
+    })
+  } catch {
+  }
+}
+
+async function fillMissReason($: EngineInterface, ask: MissAsk): Promise<boolean> {
+  const path = await transcriptPath($)
+  const size = (await $.fs.stat(path)).size
+  const text = size <= READ_LIMIT ? await $.fs.read(path) : await $.fs.read(path, { offset: size - READ_LIMIT, length: READ_LIMIT })
+  const reason = missReasonIn(text, ask.tokens)
+  if (reason === undefined) return false
+  const why = rewriteWhyFrom(reason, ask.idleMs, ask.ttlMin)
+  if ((await read($, live))?.turnId === ask.turnId) {
+    let isSet = false
+    await update($, live, prev => {
+      isSet = prev?.turnId === ask.turnId
+      return prev && isSet ? withRewriteWhy(prev, ask.rewrite, why) : prev
+    })
+    if (isSet) return true
+  }
+  if (!(await read($, turnSummaries)).some(t => t.turnId === ask.turnId)) return false
+  await updateTurns($, list => list.map(t => (t.turnId === ask.turnId ? withRewriteWhy(t, ask.rewrite, why) : t)))
+  return true
 }
 
 async function markAgentsDone($: EngineInterface, isDone: (agentId: string) => boolean): Promise<boolean> {
@@ -2791,6 +2839,40 @@ async function applySaved($: EngineInterface): Promise<void> {
   await setEngineWindow($, gap, { isSaved: true })
 }
 
+const AUTO_SYNC_AFTER_MS = 1_000
+let autoSyncTried = ''
+let autoSyncBusy = false
+
+async function autoSyncSaved($: EngineInterface): Promise<boolean> {
+  if (autoSyncBusy || !canSetWindow || enginePending || engineDraft !== null || setDraft !== null || engineAsk !== null || mainTurn !== null) return false
+  autoSyncBusy = true
+  try {
+    if (!(await $.session.surfaces().catch(() => [] as string[])).includes('desktop')) return false
+    const model = (await read($, usage))?.model ?? ((await $.session.model().catch(() => '')) || '')
+    const key = model ? modelKey(model) : ''
+    if (key === '') return false
+    otherWindowsAt = 0
+    await readOtherWindows($)
+    await readEngineLine($)
+    const eng = engineAutoNow()
+    if (wantNow((await currentSettings($)).engineWant[key], eng) !== null) return false
+    const gap = savedGapNow(key, eng)
+    if (typeof gap !== 'number' || gap <= eng.window) return false
+    if ((await windowBusyNow($)) || (await read($, live)) !== null || engineDraft !== null || setDraft !== null) return false
+    if ((await read($, auto))?.chain || (await hasDraft($))) return false
+    const mark = `${key}|${gap}|${eng.source}|${eng.window}`
+    if (autoSyncTried === mark) return false
+    autoSyncTried = mark
+    await setEngineWindow($, gap, { isAuto: true })
+    return true
+  } catch (err) {
+    log($, `saved auto sync failed — ${String(err)}`)
+    return false
+  } finally {
+    autoSyncBusy = false
+  }
+}
+
 async function savedTick($: EngineInterface, model: string): Promise<void> {
   const key = model ? modelKey(model) : ''
   const nowModel = (await read($, usage))?.model ?? ''
@@ -2801,6 +2883,7 @@ async function savedTick($: EngineInterface, model: string): Promise<void> {
   const eng = engineAutoNow()
   if (wantNow((await currentSettings($)).engineWant[key], eng) !== null) return
   const gap = savedGapNow(key, eng)
+  if (typeof gap === 'number' && gap > eng.window && (await autoSyncSaved($))) return
   const mark = `${key}|${gap}`
   if (gap === null || savedNoticed.has(mark)) return
   savedNoticed.add(mark)
@@ -3043,9 +3126,10 @@ async function confirmEngineAsk($: EngineInterface): Promise<void> {
   await setEngineWindow($, a.value, { isUndo: a.isUndo, isSure: true, ...(a.isSaved ? { isSaved: true } : {}) })
 }
 
-async function setEngineWindow($: EngineInterface, value: number | 'auto', opts: { isUndo?: boolean; isSure?: boolean; isWarned?: boolean; isSaved?: boolean } = {}): Promise<void> {
+async function setEngineWindow($: EngineInterface, value: number | 'auto', opts: { isUndo?: boolean; isSure?: boolean; isWarned?: boolean; isSaved?: boolean; isAuto?: boolean } = {}): Promise<void> {
   const isUndo = opts.isUndo === true
-  const isSaved = opts.isSaved === true
+  const isSaved = opts.isSaved === true || opts.isAuto === true
+  const isAuto = opts.isAuto === true
   otherWindowsAt = 0
   const held = engineAutoNow()
   if (held.source === 'env' || !held.isOn) return
@@ -3099,9 +3183,10 @@ async function setEngineWindow($: EngineInterface, value: number | 'auto', opts:
   const key = model ? modelKey(model) : ''
   savedStuck = isSaved && isRun && !isSet ? `${key}|${value}|${after.source}|${after.window}` : ''
   if (isSet) {
-    engineChange = isUndo || isSaved ? null : { model, from, to: value }
+    const isRaise = typeof value === 'number' && value > before.window
+    engineChange = isUndo || isSaved ? null : { model, from, to: value, ...(isRaise ? { isRaise } : {}) }
     await dropWant($, model)
-    $.ui.toast(isSaved ? savedAppliedText(name, value, after.window) : engineChangeText(name, value, after.window, isUndo))
+    $.ui.toast(isAuto && typeof value === 'number' ? savedAutoText(name, value) : isSaved ? savedAppliedText(name, value, after.window) : engineChangeText(name, value, after.window, isUndo, isRaise))
   } else if (isRun) {
     engineFail = { model, text: reply }
     $.ui.toast(L(`최대 컨텍스트를 바꾸지 못했습니다${reply ? ` · ${reply}` : ''}`, `Could not change the auto-compact size${reply ? ` · ${reply}` : ''}`), { timeoutMs: 8000 })
@@ -3924,7 +4009,7 @@ export const register: Register = on => {
     })
     $.clock.every(60000, () => {
       $.ui.invalidate('ui.render')
-      if (mainTurn === null) void readEngineLine($)
+      if (mainTurn === null) void readEngineLine($).then(() => autoSyncSaved($)).catch(() => {})
       void refreshSpend($, 300_000).catch(() => {})
       void ensureFx($).catch(() => {})
     })
@@ -3940,7 +4025,10 @@ export const register: Register = on => {
         markArrival(await $.clock.now())
         void update($, flashTick, (k: number) => k + 1).catch(() => {})
         arriveTimer?.cancel()
-        arriveTimer = $.clock.after(ARRIVE_SETTLE_MS + 50, () => void update($, flashTick, (k: number) => k + 1).catch(() => {}))
+        arriveTimer = $.clock.after(ARRIVE_SETTLE_MS + 50, () => {
+          void update($, flashTick, (k: number) => k + 1).catch(() => {})
+          void autoSyncSaved($).catch(() => {})
+        })
         const u0 = await read($, usage)
         if (u0) {
           const rateLimits = await shareLimits($, u0.rateLimits, u0.lastActivityMs)
@@ -4029,6 +4117,7 @@ export const register: Register = on => {
         )
       }
     }
+    if (isMain) $.clock.after(AUTO_SYNC_AFTER_MS, () => void autoSyncSaved($).catch(() => {}))
     return next(e)
   })
 

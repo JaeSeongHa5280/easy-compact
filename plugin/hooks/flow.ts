@@ -195,6 +195,26 @@ export function lastMainTtl(text: string): number | null {
   return null
 }
 
+export function missReasonIn(text: string, t: { input_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number }): string | null | undefined {
+  const lines = text.split('\n')
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i]!
+    if (!line.includes('"assistant"') || !line.includes(`"cache_creation_input_tokens":${t.cache_creation_input_tokens}`)) continue
+    let r: { type?: unknown; isSidechain?: unknown; message?: { usage?: Record<string, unknown>; diagnostics?: { cache_miss_reason?: { type?: unknown } | null } | null } }
+    try {
+      r = JSON.parse(line) as typeof r
+    } catch {
+      continue
+    }
+    const u = r.message?.usage
+    if (r.type !== 'assistant' || r.isSidechain === true || !u) continue
+    if (u.cache_creation_input_tokens !== t.cache_creation_input_tokens || u.cache_read_input_tokens !== t.cache_read_input_tokens || u.input_tokens !== t.input_tokens) continue
+    const type = r.message?.diagnostics?.cache_miss_reason?.type
+    return typeof type === 'string' ? type : null
+  }
+  return undefined
+}
+
 export type AdvisorCall = { id: string; atMs: number | null; model: string | null; isDone: boolean }
 
 export function advisorCallsIn(text: string): AdvisorCall[] {

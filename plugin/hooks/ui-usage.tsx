@@ -1547,7 +1547,7 @@ export function drawSummary(
 }
 
 
-export function drawCompactCard(ui: Ui, parts: FlowParts, effEl: unknown, fold?: Fold, timing: unknown = null) {
+export function drawCompactCard(ui: Ui, parts: FlowParts, effEl: unknown, fold?: Fold, timing: unknown = null, previewWindow: number | null = null) {
   const { Box, Text } = ui
   const state = fold !== undefined && !fold.isOpen ? parts.state : null
   return section(
@@ -1557,6 +1557,11 @@ export function drawCompactCard(ui: Ui, parts: FlowParts, effEl: unknown, fold?:
     [
       parts.gauge || effEl || timing ? (
         <Box key="c-decide" flexDirection="column" {...TILE}>
+          {previewWindow !== null ? (
+            <Text key="c-preview-tag" color={BRAND_HEX} bold>
+              {L(`적용하면 · ${fmtTokens(previewWindow)} 기준`, `If applied · at ${fmtTokens(previewWindow)}`)}
+            </Text>
+          ) : null}
           {parts.gauge}
           {effEl}
           {parts.gaugeNote}
