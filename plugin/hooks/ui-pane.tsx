@@ -8,7 +8,7 @@ import { CARD_INSET, foldCard, foldHead, gaugeEl, hoverTip, narrowFold, narrowOf
 import type { Fold, Grid, Ui } from './ui-common'
 import { ctxUnitNow, drawBandPreview } from './ui-band'
 import type { BandPreviewExtra, SpendShown } from './ui-band'
-import { compactingBlock, decisionLine, drawAllSpend, drawCompactCard, drawEfficiency, drawFlow, drawHistory, drawNow, drawReference, drawSummary, liveBlock, tallyOf } from './ui-usage'
+import { compactingBlock, decisionLine, drawAllSpend, drawCompactCard, drawEfficiency, drawFlow, drawHistory, drawNodeNote, drawNow, drawReference, drawSummary, liveBlock, tallyOf } from './ui-usage'
 import type { AllSpendLine, Perm, Tally } from './ui-usage'
 import { drawCompactTiming, slidePreviewOf, updateButton } from './ui-settings'
 import type { AutoPaneActions, AutoPaneInfo, SettingsTab } from './ui-settings'
@@ -188,6 +188,7 @@ export type PaneMainData = {
   auto: AutoPaneInfo | null
   mode: PaneMode
   allLine: AllSpendLine | null
+  isNodeNote: boolean
   rateSince: Record<string, string> | null
 }
 
@@ -201,6 +202,7 @@ export type PaneMainActions = {
   save: (chosen: Settings) => void
   sizeError: (msg: string | null) => void
   toggleFold: (key: string) => void
+  closeNodeNote: () => void
 } & AutoPaneActions
 
 export function drawPaneGlance(ui: Ui, d: { u: Usage | null; sums: readonly TurnSummary[]; tally: Tally | null; nowMs: number; allLine: AllSpendLine | null }) {
@@ -315,7 +317,8 @@ export function drawPaneMain(ui: Ui, surface: string, d: PaneMainData, act: Pane
   }
   const timingEl = (mode: 'simple' | 'detail') =>
     inPreview(() => drawCompactTiming(timingAct, ui, sPane, opt, u?.contextTokens ?? null, surface, cols - CARD_INSET, { ttl: ttlOf(u), measured: u?.cacheTtlMeasured === true, config: null }, mode, d.timingErr, d.open, d.auto, 'pane'))
-  const allEl = drawAllSpend(ui, d.allLine)
+  const allEl = drawAllSpend(ui, d.allLine, d.isNodeNote)
+  const nodeEl = d.isNodeNote ? drawNodeNote(ui, surface, d.allLine?.state === 'noNode', act.closeNodeNote) : null
   const refEl = d.mode === 'simple' ? null : drawReference(ui, u, allSums.length > 0 ? allSums[allSums.length - 1]! : null, nowMs, d.rateSince)
   const narrowCard = (key: 'ref' | 'all', title: string, hint: string | null, el: unknown) => {
     const fold = narrowFold(ui, `card-${key}`)
@@ -337,6 +340,7 @@ export function drawPaneMain(ui: Ui, surface: string, d: PaneMainData, act: Pane
   return d.mode === 'simple' ? (
     <Box flexDirection="column">
       {allTop}
+      {nodeEl}
       {drawSummary(ui, u, allSums, u ? decisionLine(ui, u, allSums, nowMs, inputsNow) : null, timingEl('simple'), null, foldOf('now'), colors, cols, d.tally)}
       {history}
       {allBottom}
@@ -344,6 +348,7 @@ export function drawPaneMain(ui: Ui, surface: string, d: PaneMainData, act: Pane
   ) : (
     <Box flexDirection="column">
       {allTop}
+      {nodeEl}
       {drawNow(ui, surface, u, nowMs, d.widthPx, perm, inputsNow, foldOf('now'), modelLine, colors)}
       {history}
       {drawCompactCard(ui, flowParts, effEl, foldOf('compact'), timingEl('detail'), pv?.engine.window ?? null)}

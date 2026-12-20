@@ -195,14 +195,12 @@ export type StepDetail = {
   done?: boolean
   at?: number
   app?: boolean
-  advisor?: number
-  advisorModels?: Record<string, number>
   compact?: { before: number; after: number | null }
 }
 
 export type CostParts = { read: number; write: number; output: number; input: number; usd: number }
 
-export type RewriteWhy = { k: 'cold'; mins: number; ttl?: number } | { k: 'model' | 'advisor' | 'early' | 'tools' | 'changed' | 'unknown' }
+export type RewriteWhy = { k: 'cold'; mins: number; ttl?: number } | { k: 'model' | 'early' | 'tools' | 'changed' | 'unknown' }
 
 export type StepSwitch = { at: number; kind: 'model' | 'effort'; from: string; to: string }
 
@@ -219,8 +217,6 @@ export type LiveTurn = {
   outputTokens: number
   details: StepDetail[]
   appUsd?: number
-  advisorUsd?: number
-  advisorCalls?: number
   rewriteUsd?: number
   rewriteWhy?: RewriteWhy
   rewriteTop?: number
@@ -240,7 +236,6 @@ export type TurnSummary = {
   cost: CostParts
   appUsd?: number
   advisorUsd?: number
-  advisorCalls?: number
   rewriteUsd?: number
   rewriteWhy?: RewriteWhy
   prompt: string
@@ -256,7 +251,7 @@ export type TurnSummary = {
   turnId?: string
 }
 
-export type TurnsOlder = { count: number; usd: number; agentUsd: number; appUsd: number; advisorUsd?: number; advisorCalls?: number; advisorModels?: Record<string, number>; rebuilt?: true }
+export type TurnsOlder = { count: number; usd: number; agentUsd: number; appUsd: number; rebuilt?: true }
 
 export type CtxPoint = {
   atMs: number
@@ -317,7 +312,7 @@ declare module 'claude-code' {
       cardsOpen: { now: boolean; history: boolean; compact: boolean }
       narrowOpen: Record<string, boolean>
       spend: SpendTotals | null
-      spendFailed: boolean
+      spendFailed: false | 'engine' | 'other'
       update: UpdateState
       updDrawer: boolean
       tidyDraft: string | null
@@ -337,7 +332,6 @@ declare module 'claude-code' {
       summaryCard: boolean
       flashTick: number
       auto: AutoState | null
-      advisorPending: { turnId: string; agentId?: string; ids: string[] }[]
     }
   }
 }

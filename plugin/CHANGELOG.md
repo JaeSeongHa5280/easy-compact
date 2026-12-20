@@ -4,6 +4,18 @@ All notable changes to easy-compact. Versions follow [Semantic Versioning](https
 
 **Update:** send Claude `Update this plugin: easy-compact (claude plugin marketplace update easy-compact, then claude plugin update easy-compact@easy-compact)`, or run those two lines in a shell, then restart Claude — see [Update](README.md#update).
 
+## [2.3.0] — 2026-12-21
+
+**Today and this month now show without Node.js. The advisor features are gone — Claude Code turns the advisor off on January 5, 2027.**
+
+### Added
+- **Today and this month without Node.js** — when Node.js isn't there or fails, easy-compact reads the session records itself, in pieces, with the same counting rules and the same cache file. On an older Claude Code that can't read a large record in pieces and without Node.js, the pane's **All sessions** row says it couldn't measure.
+- **A Node.js install note** — when something that needs Node.js can't find `node`, the pane's Overview tab shows a short note with a link to nodejs.org under the all-sessions cost row. **Close** hides it for good. easy-compact never downloads or installs it.
+
+### Removed
+- **Advisor features** — Claude Code turns the advisor off on January 5, 2027 (UTC) ([Claude Code docs](https://code.claude.com/docs/en/advisor)). Gone: the per-question *advisor ×N $X · Opus 5.5* line (question split, step lines, answer chip, session total) and its picture, the *after advisor* reason for a cache rewrite, and the advisor numbers shared with easy-session (`~/.claude/plugins/data/advisor-use/`). Files left there are deleted like session records once they are past the keep period.
+- Costs stay the same — advisor calls made before still count in question costs, the session total and today / this month, shown as part of **main** with no line of their own. An advisor call made before January 5 goes into *⚙ app's own requests* at the end of the question. The 1.3.0 fix that shows the real context size of requests that called the advisor stays.
+
 ## [2.2.1] — 2026-12-07
 
 ***Cache rewrite* now gives its reason in plain words, including where it used to give none. A max context raised in another session is followed on its own.**

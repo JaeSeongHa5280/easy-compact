@@ -313,13 +313,10 @@ export function rewriteTokensOf(t: Tokens, prevCtx: number | null): number {
   return Math.min(t.cache_creation_input_tokens, Math.max(0, prevCtx - t.cache_read_input_tokens))
 }
 
-export const ADVISOR_OVERLAP_MAX = 0.5
-
-export function rewriteWhyOf(o: { tokens: number; prevCtx: number; prevModel: string | undefined; model: string; idleMs: number | null; ttlMin: number; afterAdvisor: boolean }): RewriteWhy | null {
+export function rewriteWhyOf(o: { tokens: number; prevModel: string | undefined; model: string; idleMs: number | null; ttlMin: number }): RewriteWhy | null {
   if (o.tokens <= 0) return null
   if (o.prevModel && modelKey(o.prevModel) !== modelKey(o.model)) return { k: 'model' }
   if (o.idleMs !== null && o.idleMs >= 0 && Math.floor(o.ttlMin - o.idleMs / 60000) <= 0) return { k: 'cold', mins: Math.round(o.idleMs / 60000), ttl: o.ttlMin }
-  if (o.afterAdvisor && o.tokens < o.prevCtx * ADVISOR_OVERLAP_MAX) return { k: 'advisor' }
   return null
 }
 
@@ -342,8 +339,6 @@ export function rewriteWhyText(why: unknown): string {
       return L('일찍 만료됨', 'expired early')
     case 'model':
       return L('모델 바꿈', 'model switched')
-    case 'advisor':
-      return L('advisor 부른 뒤', 'after advisor')
     case 'tools':
       return L('도구 목록 바뀜', 'tool list changed')
     case 'changed':
@@ -353,14 +348,6 @@ export function rewriteWhyText(why: unknown): string {
     default:
       return ''
   }
-}
-
-export const ADVISOR_REPLY_TOKENS = 10_000
-
-export function advisorOnceUsd(ctx: number, model: string, engine: string | null = null): number | null {
-  if (!Number.isFinite(ctx) || ctx <= 0) return null
-  const r = ratesFor(model, ctx, null, engine)
-  return r ? (ctx * r.input + ADVISOR_REPLY_TOKENS * r.output) / 1e6 : null
 }
 
 export function addCost(a: CostParts, b: CostParts): CostParts {

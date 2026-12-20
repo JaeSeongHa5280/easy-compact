@@ -57,6 +57,8 @@ export const GAUGE_NOTE_KEY = 'paneButtonNoted'
 
 export const GAUGE_NOTE_MS = 12_000
 
+export const NODE_NOTE_KEY = 'nodeNoteClosed'
+
 export const PER_Q_WINDOW = 10
 
 export const PER_Q_MIN = 3

@@ -23,7 +23,7 @@ import {
   pendingCompact,
 } from './flow'
 import type { CompactEffect, Flow } from './flow'
-import { APP_MIN_USD, advisorOf, advisorText, ctxNumText, shownWindow, promptHead, clipText, cellsOf, fitCells, gainText, agoText, agentHead, agentPart, agentSum, betweenSwitchText, callsOf, costBreakdown, effortKey, effortLabel, limitName, midSwitchText, switchText, switchTags, recentSteps } from './text'
+import { APP_MIN_USD, ctxNumText, shownWindow, promptHead, clipText, cellsOf, fitCells, gainText, agoText, agentHead, agentPart, agentSum, betweenSwitchText, callsOf, costBreakdown, effortKey, effortLabel, limitName, midSwitchText, switchText, switchTags, recentSteps } from './text'
 import {
   ACCENT,
   TALK_HEX,
@@ -73,7 +73,6 @@ import { L, plural } from './i18n'
 import { iconOf, onDesktop, withIcon } from './glyph'
 import { BRAND_HEX, narrowOf, questionScope, rasterOf, ultraPieces } from './ui-common'
 import { flowCells, flowLayout, timingCells } from './cells'
-import { addModelCounts } from './turns'
 
 const FLOW_ROWS = 6
 
@@ -118,9 +117,9 @@ export function liveBlock(
 ) {
   const { Box, Text } = ui
   const { fromModel, fromEffort, toModel, toEffort } = changesOf(now, older)
-  const mainIdx = now.details.flatMap((d, i) => (d.agent || d.app || d.advisor || d.compact ? [] : [i]))
+  const mainIdx = now.details.flatMap((d, i) => (d.agent || d.app || d.compact ? [] : [i]))
   const keepFrom = mainIdx[Math.max(0, mainIdx.length - LIVE_SHOWN)] ?? 0
-  const shown = now.details.filter((d, i) => d.agent || d.app || d.advisor || d.compact || i >= keepFrom)
+  const shown = now.details.filter((d, i) => d.agent || d.app || d.compact || i >= keepFrom)
   const hidden = now.details.length - shown.length
   const midModel = midSwitchText(now.switches, 'model')
   const midEffort = midSwitchText(now.switches, 'effort')
@@ -1004,13 +1003,10 @@ export function tallyOf(sums: readonly TurnSummary[], tally: Tally | null) {
   const usd = sums.reduce((s, t) => s + t.cost.usd, 0) + (older?.usd ?? 0)
   const agentUsd = sums.reduce((s, t) => s + (agentSum(t.details)?.usd ?? 0), 0) + (older?.agentUsd ?? 0)
   const appUsd = sums.reduce((s, t) => s + (t.appUsd ?? 0), 0) + (older?.appUsd ?? 0)
-  const advisorUsd = sums.reduce((s, t) => s + (t.advisorUsd ?? 0), 0) + (older?.advisorUsd ?? 0)
-  const advisorCalls = sums.reduce((s, t) => s + (t.advisorCalls ?? 0), 0) + (older?.advisorCalls ?? 0)
-  const advisorModels = sums.reduce((m, t) => addModelCounts(m, t.details?.find(d => d.advisor)?.advisorModels), addModelCounts(undefined, older?.advisorModels))
   const cum = tally?.costUsd ?? null
   const gap = cum === null ? 0 : cum - usd - (tally?.liveUsd ?? 0)
   const outsideUsd = cum !== null && gap >= OUTSIDE_MIN_USD && gap >= cum * OUTSIDE_MIN_PART ? gap : 0
-  return { count, usd, agentUsd, appUsd, advisorUsd, advisorCalls, advisorModels, outsideUsd, rebuiltCount: older?.rebuilt ? older.count : 0 }
+  return { count, usd, agentUsd, appUsd, outsideUsd, rebuiltCount: older?.rebuilt ? older.count : 0 }
 }
 
 function outsideText(t: ReturnType<typeof tallyOf>, isShort: boolean): string {
@@ -1120,7 +1116,7 @@ export function drawHistory(
         const isFull = isOpen && act.isFull?.(id) === true
         const fullEl =
           isOpen && act.toggleFull && (isFull || detailCut(top.shown, textBox - DETAIL_INSET, g, tags)) ? fullButton(ui, `hf-${i}`, isFull, () => act.toggleFull!(id)) : null
-        const costLines = isOpen ? costBreakdown(t.cost, t.appUsd, t.details, t.steps, t.outputByEffort, t.ultra, advisorOf(t)) : []
+        const costLines = isOpen ? costBreakdown(t.cost, t.appUsd, t.details, t.steps, t.outputByEffort, t.ultra) : []
         const extra = isOpen ? (
           <Box key={`hbox-${i}`} {...DETAIL_BOX}>
             {costLines.map((line, k) => {
@@ -1467,7 +1463,6 @@ export function drawSummary(
   const total = tallied.usd
   const agentUsd = tallied.agentUsd
   const appUsd = tallied.appUsd
-  const advisorUsd = tallied.advisorUsd >= APP_MIN_USD ? tallied.advisorUsd : 0
   const names = [L('질문', 'Questions'), L('지금', 'Now')]
   const labelW = nameColW(names)
   const isStacked = isStackedFor(cols, labelW)
@@ -1499,24 +1494,22 @@ export function drawSummary(
       </Text>
     )
   const outside = tallied.outsideUsd > 0 ? <Text wrap="wrap" dimColor>{outsideText(tallied, false)}</Text> : null
-  const mainUsd = Math.max(0, total - agentUsd - appUsd - advisorUsd)
+  const mainUsd = Math.max(0, total - agentUsd - appUsd)
   const mainPart = L(`메인 ${fmtUsd(mainUsd)}`, `main ${fmtUsd(mainUsd)}`)
   const agentPartText = agentUsd > 0 ? withIcon('🤖', L(`에이전트 ${fmtUsd(agentUsd)}`, `agents ${fmtUsd(agentUsd)}`)) : null
-  const advisorPart = advisorUsd > 0 ? withIcon('🎓', advisorText(Math.max(1, tallied.advisorCalls), advisorUsd, tallied.advisorModels)) : null
   const appPart = appUsd >= APP_MIN_USD ? withIcon('⚙', L(`앱 자체 요청 ${fmtUsd(appUsd)}`, `app's own ${fmtUsd(appUsd)}`)) : null
-  const isMarked = (agentPartText?.startsWith('🤖 ') || advisorPart?.startsWith('🎓 ')) && onDesktop()
+  const isMarked = agentPartText?.startsWith('🤖 ') && onDesktop()
   const split =
-    agentUsd > 0 || advisorPart || appUsd >= APP_MIN_USD ? (
+    agentUsd > 0 || appUsd >= APP_MIN_USD ? (
       isMarked ? (
         <Box key="m-split-row" flexDirection="row" flexWrap="wrap" alignItems="center">
           <Text dimColor>{mainPart}</Text>
           {agentPartText ? agentText(ui, 'm-split-agents', agentPartText, sums.reduce((n, s) => n + (agentSum(s.details)?.runningCount ?? 0), 0), { dimColor: true }, ' · ') : null}
-          {advisorPart ? agentText(ui, 'm-split-advisor', advisorPart, false, { dimColor: true }, ' · ') : null}
           {appPart ? <Text dimColor>{` · ${appPart}`}</Text> : null}
         </Box>
       ) : (
         <Text wrap="wrap" dimColor>
-          {[mainPart, agentPartText, advisorPart, appPart].filter(Boolean).join(' · ')}
+          {[mainPart, agentPartText, appPart].filter(Boolean).join(' · ')}
         </Text>
       )
     ) : null
@@ -1591,9 +1584,9 @@ export function drawCompactCard(ui: Ui, parts: FlowParts, effEl: unknown, fold?:
   )
 }
 
-export type AllSpendLine = { today: number | null; month: number | null; todayColor?: string; monthColor?: string; retro?: number | null; state: 'ok' | 'measuring' | 'failed' }
+export type AllSpendLine = { today: number | null; month: number | null; todayColor?: string; monthColor?: string; retro?: number | null; state: 'ok' | 'measuring' | 'failed' | 'oldEngine' | 'noNode' }
 
-export function drawAllSpend(ui: Ui, line: AllSpendLine | null) {
+export function drawAllSpend(ui: Ui, line: AllSpendLine | null, isNodeNote = false) {
   const { Box, Text } = ui
   if (!line) return null
   const amounts: [string, string, number, string | undefined][] = []
@@ -1603,35 +1596,72 @@ export function drawAllSpend(ui: Ui, line: AllSpendLine | null) {
   const name = L('모든 세션(추정)', 'All sessions (est.)')
   const head: LineCell = { key: 'a-name', text: name, el: () => <Text dimColor>{name}</Text> }
   const stateText =
-    line.state === 'failed'
-      ? L('재지 못했습니다. 기록을 읽으려면 Node 14.8 이상이 필요합니다', 'Not measured. Reading transcripts needs Node 14.8+')
-      : L('재는 중…', 'Measuring…')
+    line.state === 'oldEngine'
+      ? L('재지 못했습니다. Claude Code 를 업데이트하고 다시 켜면 나옵니다', 'Not measured. Update Claude Code and restart it')
+      : line.state === 'noNode'
+        ? isNodeNote
+          ? L('재지 못했습니다', 'Not measured')
+          : L('재지 못했습니다. Node.js 를 설치하거나 Claude Code 를 업데이트하고 다시 켜면 나옵니다', 'Not measured. Install Node.js or update Claude Code, then restart it')
+      : line.state === 'failed'
+        ? L('재지 못했습니다. 잠시 뒤 다시 잽니다', 'Not measured. Trying again in a while')
+        : L('재는 중…', 'Measuring…')
   const retroText = line.retro !== undefined && line.retro !== null && line.retro >= 0.005 ? L(`컴팩트 추정 +${fmtUsd(line.retro)} 별도`, `+${fmtUsd(line.retro)} est. compacts not included`) : null
-  const cells: LineCell[] =
-    line.state === 'ok'
-      ? [
-          head,
-          ...amounts.map(([key, label, usd, color], j): LineCell => {
-            const lead = j === 0 ? ' ' : ' · '
-            return {
-              key,
-              text: `${lead}${label}${fmtUsd(usd)}`,
-              el: () => (
-                <Text>
-                  <Text dimColor>{`${lead}${label}`}</Text>
-                  <Text bold {...(color ? { color } : {})}>
-                    {fmtUsd(usd)}
-                  </Text>
-                </Text>
-              ),
-            }
-          }),
-          ...(retroText ? [{ key: 'a-retro', text: ` · ${retroText}`, drop: 1, el: () => <Text dimColor>{` · ${retroText}`}</Text> }] : []),
-        ]
-      : [head, { key: 'a-state', text: ` ${stateText}`, el: () => <Text dimColor>{` ${stateText}`}</Text> }]
+  const cells: LineCell[] = [
+    head,
+    ...amounts.map(([key, label, usd, color], j): LineCell => {
+      const lead = j === 0 ? ' ' : ' · '
+      return {
+        key,
+        text: `${lead}${label}${fmtUsd(usd)}`,
+        el: () => (
+          <Text>
+            <Text dimColor>{`${lead}${label}`}</Text>
+            <Text bold {...(color ? { color } : {})}>
+              {fmtUsd(usd)}
+            </Text>
+          </Text>
+        ),
+      }
+    }),
+    ...(retroText ? [{ key: 'a-retro', text: ` · ${retroText}`, drop: 1, el: () => <Text dimColor>{` · ${retroText}`}</Text> }] : []),
+  ]
   return (
     <Box key="s-all" flexDirection="column" marginTop={1} paddingX={1}>
-      {fitLine(ui, cells, null).el}
+      {line.state === 'ok' ? (
+        fitLine(ui, cells, null).el
+      ) : (
+        <Text key="a-state" dimColor wrap="wrap">
+          {`${name} ${stateText}`}
+        </Text>
+      )}
+    </Box>
+  )
+}
+
+const NODE_URL = { ko: 'https://nodejs.org/ko/download', en: 'https://nodejs.org/en/download' }
+
+export function drawNodeNote(ui: Ui, surface: string, isSpendLost: boolean, onClose: () => void) {
+  const { Box, Text, Link, Button } = ui
+  const isTerm = surface === 'terminal'
+  const url = L(NODE_URL.ko, NODE_URL.en)
+  const why = isSpendLost
+    ? L('오늘 · 이번 달 금액을 재는 데 필요합니다. Claude Code 를 업데이트해도 나옵니다.', 'It is needed to count today and this month. Updating Claude Code also works.')
+    : L('없어도 쓸 수 있습니다. 설치하면 아주 긴 대화의 앞부분까지 보이고, 이지 컴팩트가 쌓아 둔 오래된 자료도 지워집니다.', "Easy Compact works without it. With it, very long conversations show their early part and Easy Compact's own old records get cleaned up.")
+  const after = isTerm
+    ? L('설치한 뒤 터미널을 새로 열어 주세요.', 'Open a new terminal afterwards.')
+    : L('설치한 뒤 앱을 완전히 껐다 켜 주세요.', 'Quit the app completely and reopen it afterwards.')
+  return (
+    <Box key="node-note" flexDirection="column" marginTop={1} paddingX={1}>
+      <Text key="node-note-title" bold wrap="wrap">
+        {L('무료 프로그램 Node.js 를 설치해 주세요', 'Please install Node.js, a free program')}
+      </Text>
+      <Text key="node-note-why" dimColor wrap="wrap">
+        {`${why} ${after}`}
+      </Text>
+      <Box key="node-note-acts" columnGap={1} rowGap={1} flexWrap="wrap" alignItems="center">
+        {isTerm ? <Link key="node-note-link" href={url} /> : <Link key="node-note-link" href={url} label={L('설치 페이지 ↗', 'Download page ↗')} />}
+        <Button key="node-note-close" label={L('닫기', 'Close')} variant="secondary" onPress={onClose} />
+      </Box>
     </Box>
   )
 }

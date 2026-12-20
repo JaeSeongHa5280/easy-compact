@@ -58,7 +58,6 @@ import {
   rewriteTokensOf,
   rewriteWhyFrom,
   rewriteWhyOf,
-  advisorOnceUsd,
   tailOf,
   setThresholds,
   setCurrency,
@@ -77,7 +76,7 @@ import {
   modelName,
   CURRENT_MODELS,
 } from './cost'
-import type { CompactCalib, CompactMix, RetroCompacts, SpendDays } from './cost'
+import type { CompactMix } from './cost'
 import { ARRIVE_SETTLE_MS, clearArrival, drawingBar, endFlash, FLASH_STEP_MS, markArrival, noteRank, stepFlash, takeArrival } from './flash'
 import { BAND_PARTS, isSlim, parseSlim, slimCustom, spendOf, PARTS, setPart, parsePartKey, parsePartLevel, partName, levelName, slimViewOf, bandModeName, bandPartName, bandShowMode, bandShowOf, bandStateText, chooseScreen, editView, hiddenNote, isViewPart, HIDDEN_NOTE_MS, parseScreen, screenName, setFolded, viewOf, paneAutoUse, paneSyncUse, revealLabel, revealName, setBandShow, chooseTidy, isAutoWord, parseOnOff, DEFAULT_SETTINGS, normalizeSettings, NEW_INSTALL_SCREEN, UPDATE_SCREEN, paneModeName, paneModeOf, parseBandMode, parseBandPart, parseMinutes, parseTokens, setBandPart, setCompactAt, setFollow, setRange, setTidyCustom, thresholdsOf, tidyStyles, tidyBody, usesCustom, setCompactCustom, setContextWindow, setEngineAuto, autoZoneFor, autoCompactAt, engineAutoNow, SEEN_CTX_MAX, engineWindowIsGuess, engineWindows, snapEngineWindow, snapWindowTo, ENGINE_WINDOWS, contextWindowNow, engineLineOf } from './settings'
 import {
@@ -93,8 +92,8 @@ import {
   OUTPUT_GUESS,
   SUMMARY_GUESS,
 } from './optimal'
-import { afterGuess, afterInNowTokens, compactJustMeasured, compactSince, compactSummary, costScanFromLines, costScanOf, fitTokens, fixedHintOf, fixedOf, flowFromRecords, judgeMeasure, judgeOwn, judgeRequest, lacksModels, lastBoundaryAfter, lastCtxOf, lastMainTtl, missReasonIn, advisorCallsIn, advisorModelsByIds, parseAdvisorCalls, parseAdvisorModels, MAX_POINTS, mergeMeasured, parseFlowFile, pendingCompact, recordsFromLines, restoredOf, scanTranscript, serializeFlow, sharedFor, syncCompactAfter, extraPerCall, ultraStateOf, withPoint, withQuestion, recordsFromTranscript, stepCtxOf } from './flow'
-import type { AdvisorCall, Boundary, CompactResultLike } from './flow'
+import { afterGuess, afterInNowTokens, compactJustMeasured, compactSince, compactSummary, costScanFromLines, costScanOf, fitTokens, fixedHintOf, fixedOf, flowFromRecords, judgeMeasure, judgeOwn, judgeRequest, lacksModels, lastBoundaryAfter, lastCtxOf, lastMainTtl, missReasonIn, MAX_POINTS, mergeMeasured, parseFlowFile, pendingCompact, recordsFromLines, restoredOf, scanTranscript, serializeFlow, sharedFor, syncCompactAfter, extraPerCall, ultraStateOf, withPoint, withQuestion, recordsFromTranscript, stepCtxOf } from './flow'
+import type { Boundary, CompactResultLike } from './flow'
 import type { CostScan, FixedStored, Flow, FlowRecord } from './flow'
 import type { Tokens } from './cost'
 import { APP_MIN_USD, agentPart, agentSum, attachHead, continuedName, ctxNumText, setPctWindow, effortSplit, PLUGIN_SENT, promptHead, stepLabel, paneTitle, agoText } from './text'
@@ -126,9 +125,11 @@ import type { Lang } from './i18n'
 import { changeRange, changelogItems, changelogVersionsBetween, engineBelow, installedFrom, marketVersionOf, MIN_ENGINE, pluginDataId, syncedFrom, versionGt } from './paths'
 import type { AutoPaneActions, AutoPaneInfo, SettingsActions, SettingsTab } from './ui-settings'
 import type { AutoZone, EngineAuto } from './settings'
-import { advisorCallsOf, advisorModelSum, agentRunFromText, cellScopeOf, fillAdvisorModels, foldOlder, nextEffortOutput, nextQuestionCells, nextSwitches, NO_OLDER, olderFromRebuilt, olderOf, parseTurnsFile, parseTurnsOlder, serializeTurns, TURNS_KEEP, trimDetails, turnsFromRecords, withAdvisorModelsUpTo, withAdvisorStep, withAgentStep, withAppStep, withCellScopes, withRewriteWhy } from './turns'
-import { AFTER_KEY, FIXED_KEY, SHARED_KEY, AGENT_LIST_TRIES, AGENT_QUIET_MS, APPLY_TOTAL_MS, APP_FIX_MS, CARDS_OPEN_DEFAULT, CHECK_TOTAL_MS, CTX_RANK, DIAG_CLOSED, GAUGE_NOTE_KEY, GAUGE_NOTE_MS, GAUGE_SHRINK_MS, KEPT_KEY, LEDGER_COMPACTS_MAX, LIMITS_FILE, MIX_KEY, OLD_DEFAULT_RANGE, OUTPUT_KEY, PANE, PANE_AUTO_KEEP, PANE_AUTO_KEY, PANE_EVENT_KEY, PANE_MODE_KEY, PER_Q_MIN, PER_Q_WINDOW, READ_LIMIT, SAVE_KEEP, SEEN_VERSION_KEY, SETTINGS_OPEN_DEFAULT, SPEND_RETRY_MS, SUMMARY_KEY, UPDATE_GRACE_MS, UPDATE_IDLE, URGENCY_RANK, agentInfo, freshestLimits, listedAgents, paneLog, parseSharedLimits, sessRankOf, spendColors } from './state'
+import { agentRunFromText, cellScopeOf, foldOlder, nextEffortOutput, nextQuestionCells, nextSwitches, NO_OLDER, olderFromRebuilt, olderOf, parseTurnsFile, parseTurnsOlder, serializeTurns, TURNS_KEEP, trimDetails, turnsFromRecords, withAgentStep, withAppStep, withCellScopes, withoutAdvisorLine, withRewriteWhy } from './turns'
+import { AFTER_KEY, FIXED_KEY, SHARED_KEY, AGENT_LIST_TRIES, AGENT_QUIET_MS, APPLY_TOTAL_MS, APP_FIX_MS, CARDS_OPEN_DEFAULT, CHECK_TOTAL_MS, CTX_RANK, DIAG_CLOSED, GAUGE_NOTE_KEY, GAUGE_NOTE_MS, GAUGE_SHRINK_MS, KEPT_KEY, LEDGER_COMPACTS_MAX, LIMITS_FILE, MIX_KEY, NODE_NOTE_KEY, OLD_DEFAULT_RANGE, OUTPUT_KEY, PANE, PANE_AUTO_KEEP, PANE_AUTO_KEY, PANE_EVENT_KEY, PANE_MODE_KEY, PER_Q_MIN, PER_Q_WINDOW, READ_LIMIT, SAVE_KEEP, SEEN_VERSION_KEY, SETTINGS_OPEN_DEFAULT, SPEND_RETRY_MS, SUMMARY_KEY, UPDATE_GRACE_MS, UPDATE_IDLE, URGENCY_RANK, agentInfo, freshestLimits, listedAgents, paneLog, parseSharedLimits, sessRankOf, spendColors } from './state'
 import type { PaneEvent, Urgency } from './state'
+import { linesByRange, measureSpend } from '../tools/spend-core.mjs'
+import type { SpendRaw } from '../tools/spend-core.mjs'
 
 
 
@@ -437,9 +438,92 @@ async function applyUpdate($: EngineInterface): Promise<void> {
   }
 }
 
+let nodeMissing = false
+
+async function runNode($: EngineInterface, args: string[], opts: { timeoutMs: number }): ReturnType<EngineInterface['process']['run']> {
+  const mark = (isMissing: boolean) => {
+    if (nodeMissing === isMissing) return
+    nodeMissing = isMissing
+    $.ui.invalidate('ui.render')
+  }
+  try {
+    const ran = await $.process.run(['node', ...args], opts)
+    mark(false)
+    return ran
+  } catch (err) {
+    if (/ENOENT|not found/i.test(String(err))) mark(true)
+    throw err
+  }
+}
+
+async function isNodeNoteOn($: EngineInterface): Promise<boolean> {
+  return nodeMissing && (await $.store.get(NODE_NOTE_KEY).catch(() => undefined)) !== true
+}
+
+async function closeNodeNote($: EngineInterface): Promise<void> {
+  await $.store.set(NODE_NOTE_KEY, true).catch(() => {})
+  $.ui.invalidate('ui.render')
+}
+
 let spendRunning = false
 let spendFailAt = 0
 let spendFailWhy = ''
+
+let spendNodeFailAt = 0
+let spendNodeFailWhy = ''
+
+let rangeOk: boolean | null = null
+async function canReadRange($: EngineInterface): Promise<boolean> {
+  if (rangeOk === null) rangeOk = (await $.fs.read(`${$.plugin.root}/tools/spend-core.mjs`, { offset: 0, length: 2 }).catch(() => '')).length === 2
+  return rangeOk
+}
+
+async function spendByMod($: EngineInterface, root: string, cacheFile: string, since: number, data: string): Promise<SpendRaw> {
+  return measureSpend({
+    root,
+    since,
+    cacheFile,
+    data,
+    io: {
+      list: async dir => {
+        const entries = await $.fs.list(dir)
+        if (dir === root && entries.length === 0) throw new Error('no transcripts found')
+        return entries
+      },
+      exists: path => $.fs.exists(path),
+      readText: path => $.fs.read(path),
+      writeText: (path, text) => $.fs.write(path, text),
+      eachLine: async (path, size, onLine) => {
+        if (size > READ_LIMIT && !(await canReadRange($))) throw Object.assign(new Error('engine cannot read files over 4 MB'), { stop: true })
+        await linesByRange(size, READ_LIMIT, (offset, length) => $.fs.read(path, { offset, length }), onLine)
+      },
+    },
+  })
+}
+
+async function measureAllSpend($: EngineInterface, nowMs: number, force: boolean): Promise<Partial<SpendRaw> & Pick<SpendRaw, 'days'>> {
+  const data = await dataDir($)
+  const root = `${await claudeHome($)}/projects`
+  const cacheFile = `${data}/spend-cache.json`
+  const since = monthStartMs(nowMs)
+  if (force || spendNodeFailAt === 0 || nowMs - spendNodeFailAt >= SPEND_RETRY_MS) {
+    try {
+      const ran = await runNode($, [`${$.plugin.root}/tools/scan-spend.mjs`, root, cacheFile, String(since), data], { timeoutMs: 180_000 })
+      if (ran.exitCode !== 0) throw new Error(`exit ${ran.exitCode}`)
+      const out = JSON.parse(String(ran.stdout ?? '')) as Partial<SpendRaw>
+      if (!out.days) throw new Error('no days in output')
+      spendNodeFailAt = 0
+      spendNodeFailWhy = ''
+      return { ...out, days: out.days }
+    } catch (err) {
+      const why = String((err as Error)?.message ?? err)
+      if (why !== spendNodeFailWhy) log($, `spend scan without node: ${why}`)
+      spendNodeFailWhy = why
+      spendNodeFailAt = nowMs
+    }
+  }
+  return spendByMod($, root, cacheFile, since, data)
+}
 
 async function wantsSpend($: EngineInterface, s: Settings): Promise<boolean> {
   const sp = spendOf(s)
@@ -457,13 +541,7 @@ async function refreshSpend($: EngineInterface, minGapMs = 30_000, isWanted = fa
   if (prev && nowMs - prev.atMs < minGapMs && spendDay(prev.atMs) === spendDay(nowMs)) return
   spendRunning = true
   try {
-    const ran = await $.process.run(
-      ['node', `${$.plugin.root}/tools/scan-spend.mjs`, `${await claudeHome($)}/projects`, `${await dataDir($)}/spend-cache.json`, String(monthStartMs(nowMs)), await dataDir($)],
-      { timeoutMs: 180_000 },
-    )
-    if (ran.exitCode !== 0) throw new Error(`exit ${ran.exitCode}`)
-    const out = JSON.parse(String(ran.stdout ?? '')) as { days?: SpendDays; extra?: Record<string, number>; retro?: RetroCompacts; calib?: CompactCalib }
-    if (!out.days) throw new Error('no days in output')
+    const out = await measureAllSpend($, nowMs, force)
     const today = spendDay(nowMs)
     const first = `${today.slice(0, 8)}01`
     const mix = (await storedMixOrNull($)) ?? WARM_COMPACT
@@ -472,8 +550,8 @@ async function refreshSpend($: EngineInterface, minGapMs = 30_000, isWanted = fa
     const since = engineSince(out.days)
     await update($, spend, () => ({
       atMs: nowMs,
-      today: spendUsd(out.days!, today, today) + extraUsd(out.extra, today, today),
-      month: spendUsd(out.days!, first, today) + extraUsd(out.extra, first, today),
+      today: spendUsd(out.days, today, today) + extraUsd(out.extra, today, today),
+      month: spendUsd(out.days, first, today) + extraUsd(out.extra, first, today),
       retroMonth: retroMonth.usd,
       ...(Object.keys(since).length > 0 ? { engineSince: since } : {}),
     }))
@@ -486,7 +564,7 @@ async function refreshSpend($: EngineInterface, minGapMs = 30_000, isWanted = fa
     if (why !== spendFailWhy) log($, `spend scan failed: ${why}`)
     spendFailWhy = why
     spendFailAt = nowMs
-    await update($, spendFailed, () => true)
+    await update($, spendFailed, () => ((err as { stop?: unknown } | null)?.stop === true ? 'engine' : 'other'))
     $.ui.invalidate('ui.render')
   } finally {
     spendRunning = false
@@ -632,7 +710,7 @@ const narrowOpen = atom({ plugin: 'easy-compact', key: 'narrowOpen' } as const, 
 
 const spend = atom({ plugin: 'easy-compact', key: 'spend' } as const, null)
 
-const spendFailed = atom({ plugin: 'easy-compact', key: 'spendFailed' } as const, false)
+const spendFailed = atom({ plugin: 'easy-compact', key: 'spendFailed' } as const, false as false | 'engine' | 'other')
 
 const updateInfo = atom({ plugin: 'easy-compact', key: 'update' } as const, UPDATE_IDLE)
 
@@ -689,7 +767,7 @@ async function cleanupOwnData($: EngineInterface): Promise<void> {
     await $.store.set(CLEAN_KEY, now)
     const kept = await $.settings.read({ key: 'cleanupPeriodDays' }).catch(() => undefined)
     const days = Math.max(32, typeof kept === 'number' && kept >= 1 ? Math.floor(kept) : 30)
-    const ran = await $.process.run(['node', `${$.plugin.root}/tools/clean-data.mjs`, await dataDir($), String(days), await $.session.id()], { timeoutMs: 20_000 })
+    const ran = await runNode($, [`${$.plugin.root}/tools/clean-data.mjs`, await dataDir($), String(days), await $.session.id()], { timeoutMs: 20_000 })
     const gone = ran.exitCode === 0 ? (JSON.parse(ran.stdout) as Record<string, number>) : null
     const total = gone ? Object.values(gone).reduce((s, n) => s + n, 0) : 0
     if (ran.exitCode !== 0) log($, `data cleanup exit ${ran.exitCode}`)
@@ -779,7 +857,7 @@ async function measureTtl($: EngineInterface): Promise<number | null> {
     if (size <= READ_LIMIT) return lastMainTtl(await $.fs.read(path))
     const nowMs = await $.clock.now()
     if (ttlNodeFailAt > 0 && nowMs - ttlNodeFailAt < SPEND_RETRY_MS) return null
-    const ran = await $.process.run(['node', `${$.plugin.root}/tools/last-ttl.mjs`, path], { timeoutMs: 20_000 }).catch(() => null)
+    const ran = await runNode($, [`${$.plugin.root}/tools/last-ttl.mjs`, path], { timeoutMs: 20_000 }).catch(() => null)
     if (!ran || ran.exitCode !== 0) {
       ttlNodeFailAt = nowMs
       return null
@@ -872,10 +950,10 @@ async function loadTurns($: EngineInterface): Promise<void> {
   }
   const inMemory = await read($, turnSummaries)
   if (inMemory.length > 0) {
+    if (inMemory.some(t => withoutAdvisorLine(t) !== t)) await update($, turnSummaries, list => list.map(withoutAdvisorLine))
     if ((await read($, turnsOlder)) === null) await update($, turnsOlder, () => olderOf(fileOlder, inMemory))
     isOlderUnknown = (await read($, turnsOlder)) === null
     saveTurns($)
-    await shareAdvisor($).catch(() => {})
     return
   }
   let list: TurnSummary[]
@@ -896,7 +974,6 @@ async function loadTurns($: EngineInterface): Promise<void> {
   isOlderUnknown = older === null
   if (!saved || (fileOlder === null && older !== null)) saveTurns($)
   await syncCompactSteps($)
-  await shareAdvisor($).catch(() => {})
   $.ui.invalidate('ui.render')
 }
 
@@ -928,7 +1005,7 @@ async function rebuildTurns($: EngineInterface): Promise<TurnSummary[]> {
   let records: FlowRecord[]
   if (size <= READ_LIMIT) records = recordsFromTranscript(await $.fs.read(path), own)
   else {
-    const ran = await $.process.run(['node', `${$.plugin.root}/tools/scan-transcript.mjs`, path, own], { timeoutMs: 60_000 })
+    const ran = await runNode($, [`${$.plugin.root}/tools/scan-transcript.mjs`, path, own], { timeoutMs: 60_000 })
     if (ran.exitCode !== 0) throw new Error(`scan-transcript exit ${ran.exitCode}`)
     records = recordsFromLines(ran.stdout)
   }
@@ -975,7 +1052,7 @@ async function costScan($: EngineInterface): Promise<CostScan | null> {
     const path = await transcriptPath($)
     const own = await $.session.id()
     if ((await $.fs.stat(path)).size <= READ_LIMIT) return costScanOf(await $.fs.read(path), own)
-    const ran = await $.process.run(['node', `${$.plugin.root}/tools/scan-transcript.mjs`, path, own, '--costs'], { timeoutMs: 60_000 })
+    const ran = await runNode($, [`${$.plugin.root}/tools/scan-transcript.mjs`, path, own, '--costs'], { timeoutMs: 60_000 })
     return ran.exitCode === 0 ? costScanFromLines(ran.stdout) : null
   } catch {
     return null
@@ -1055,9 +1132,9 @@ async function importFlow($: EngineInterface): Promise<Flow> {
   const mb = Math.round(size / 1048576)
   let ran: Awaited<ReturnType<EngineInterface['process']['run']>>
   try {
-    ran = await $.process.run(['node', `${$.plugin.root}/tools/scan-transcript.mjs`, path, own], { timeoutMs: 60_000 })
+    ran = await runNode($, [`${$.plugin.root}/tools/scan-transcript.mjs`, path, own], { timeoutMs: 60_000 })
   } catch {
-    throw new Error(L(`기록이 ${mb}MB 라 node 가 있어야 앞 구간을 읽습니다. Node.js 14.8 이상을 깔고 앱을 다시 켜세요`, `the transcript is ${mb}MB, so the earlier part needs Node.js 14.8+. Install it and restart the app`))
+    throw new Error(L(`기록이 ${mb}MB 라 Node.js 14.8 이상이 필요합니다`, `the transcript is ${mb}MB, which needs Node.js 14.8+`))
   }
   if (ran.exitCode !== 0)
     throw new Error(L(`기록이 ${mb}MB 라 node 로 읽으려 했으나 실패(${ran.exitCode})`, `The transcript is ${mb}MB; reading it with node failed (${ran.exitCode})`))
@@ -1150,7 +1227,6 @@ async function refreshUsage($: EngineInterface, opts: { categories: boolean; pus
     const u = await read($, usage)
     setContextWindow(u?.window)
     await syncStatusLine($).catch(() => {})
-    void shareAdvisorOnce($, u?.contextTokens).catch(() => {})
   }
 }
 
@@ -1588,7 +1664,10 @@ async function allSpendOf($: EngineInterface, s: Settings, mode: PaneMode): Prom
   const sp = spendOf(s)
   if (!isDetail && !sp.today && !sp.month) return null
   const got = await read($, spend)
-  if (!got) return { today: null, month: null, state: (await read($, spendFailed)) ? 'failed' : 'measuring' }
+  if (!got) {
+    const failed = await read($, spendFailed)
+    return { today: null, month: null, state: failed === 'engine' ? (nodeMissing ? 'noNode' : 'oldEngine') : failed ? 'failed' : 'measuring' }
+  }
   const month = isDetail || sp.month ? got.month : null
   const today = isDetail || sp.today ? got.today : null
   return { today, month, ...spendColors(s, today, month), retro: month !== null ? (got.retroMonth ?? null) : null, state: 'ok' }
@@ -1704,8 +1783,6 @@ function stopFlashTicker(): void {
 
 let arriveTimer: { cancel: () => void } | null = null
 
-let lastMainAdvisor = false
-
 async function recordStep(
   $: EngineInterface,
   turnId: string,
@@ -1717,7 +1794,6 @@ async function recordStep(
   effort: string | number | undefined,
   switchedFrom: string | null,
   startAt: number | null = null,
-  afterAdvisor = false,
 ): Promise<void> {
   trackedUsd += cost.usd
   const isSplit = contextTokens !== tokens.input_tokens + tokens.cache_read_input_tokens + tokens.cache_creation_input_tokens
@@ -1734,12 +1810,10 @@ async function recordStep(
     rewrite > 0 && prevCtx !== null
       ? rewriteWhyOf({
           tokens: rewriteTokensOf(tokens, prevCtx),
-          prevCtx,
           prevModel: prevPoint?.model,
           model,
           idleMs,
           ttlMin,
-          afterAdvisor,
         })
       : null
   const isWhole = (await read($, flowLoaded)) && (await read($, flowNote)) === null && !isSplit
@@ -1943,161 +2017,6 @@ async function appExtraSince($: EngineInterface, mark: { ledger: number; tracked
   return ledger === null ? null : { extra: ledger - mark.ledger - (trackedUsd - mark.tracked), ledger }
 }
 
-async function ledgerMark($: EngineInterface): Promise<{ ledger: number; tracked: number } | null> {
-  const ledger = await ledgerUsd($)
-  return ledger === null ? null : { ledger, tracked: trackedUsd }
-}
-
-const ADVISOR_SHARE_DIR = 'plugins/data/advisor-use'
-
-let advisorShared: string | null = null
-
-async function shareAdvisor($: EngineInterface): Promise<void> {
-  const sums = await read($, turnSummaries)
-  const now = await read($, live)
-  const older = await read($, turnsOlder)
-  const cur = now && !sums.some(s => s.turnId === now.turnId) ? now : null
-  const n = sums.reduce((s, t) => s + (t.advisorCalls ?? 0), 0) + (cur?.advisorCalls ?? 0) + (older?.advisorCalls ?? 0)
-  const usd = Math.round((sums.reduce((s, t) => s + (t.advisorUsd ?? 0), 0) + (cur?.advisorUsd ?? 0) + (older?.advisorUsd ?? 0)) * 1e6) / 1e6
-  if (n <= 0 && usd <= 0) return
-  const id = await $.session.id()
-  const key = `${id}:${n}:${usd}`
-  if (key === advisorShared) return
-  advisorShared = key
-  await $.fs.write(`${await claudeHome($)}/${ADVISOR_SHARE_DIR}/${id}.json`, `${JSON.stringify({ v: 1, n, usd, at: await $.clock.now() })}\n`)
-}
-
-const ADVISOR_ONCE_MODELS: readonly (readonly [string, string])[] = [
-  ['sonnet', 'claude-sonnet-5-5'],
-  ['opus', 'claude-opus-5-5'],
-  ['fable', 'claude-fable-5-2'],
-]
-let advisorOnceShared: string | null = null
-
-async function shareAdvisorOnce($: EngineInterface, ctx: number | null | undefined): Promise<void> {
-  if (typeof ctx !== 'number' || !Number.isFinite(ctx) || ctx <= 0) return
-  const at = Math.round(ctx / 1000) * 1000
-  const usd: Record<string, number> = {}
-  for (const [alias, id] of ADVISOR_ONCE_MODELS) {
-    const v = advisorOnceUsd(at, id, engineNow)
-    if (v !== null) usd[alias] = Math.round(v * 100) / 100
-  }
-  if (Object.keys(usd).length === 0) return
-  const id = await $.session.id()
-  const key = `${id}:${at}:${JSON.stringify(usd)}`
-  if (key === advisorOnceShared) return
-  advisorOnceShared = key
-  await $.fs.write(`${await claudeHome($)}/${ADVISOR_SHARE_DIR}/${id}.once.json`, `${JSON.stringify({ v: 1, ctx: at, usd, at: await $.clock.now() })}\n`)
-}
-
-async function recordAdvisor($: EngineInterface, mark: { ledger: number; tracked: number }, calls: number, turnId: string | null): Promise<boolean> {
-  const got = await appExtraSince($, mark)
-  if (!got || got.extra < APP_MIN_USD) return false
-  trackedUsd += got.extra
-  await addAdvisorCost($, got.extra, calls, turnId)
-  return true
-}
-
-const ADVISOR_RETRY_MS = 3_000
-
-const ADVISOR_PENDING_KEEP = 50
-
-const advisorPending = atom({ plugin: 'easy-compact', key: 'advisorPending' } as const, [])
-
-async function noteAdvisorIds($: EngineInterface, turnId: string, agentId: string | undefined, uses: readonly { id: string; name: string; endedAt?: number }[] | undefined): Promise<void> {
-  const ids = (uses ?? []).filter(u => u.name === 'advisor' && u.endedAt !== undefined).map(u => u.id)
-  if (ids.length === 0) return
-  await update($, advisorPending, list => [...list, { turnId, ...(agentId !== undefined ? { agentId } : {}), ids }].slice(-ADVISOR_PENDING_KEEP))
-}
-
-async function resolveAdvisorModels($: EngineInterface, agentId: string | undefined): Promise<void> {
-  let mine: { turnId: string; agentId?: string; ids: string[] }[] = []
-  await update($, advisorPending, list => {
-    mine = list.filter(p => p.agentId === agentId)
-    return mine.length === 0 ? list : list.filter(p => p.agentId !== agentId)
-  })
-  if (mine.length === 0) return
-  const main = await transcriptPath($)
-  const path = agentId === undefined ? main : `${main.replace(/\.jsonl$/, '')}/subagents/${agentId.startsWith('agent-') ? agentId : `agent-${agentId}`}.jsonl`
-  const left = await attachAdvisorModels($, path, mine)
-  if (left.length === 0) return
-  try {
-    $.clock.after(ADVISOR_RETRY_MS, () => void attachAdvisorModels($, path, left).catch(err => log($, `advisor model retry failed — ${String(err)}`)))
-  } catch {
-  }
-}
-
-async function attachAdvisorModels($: EngineInterface, path: string, list: readonly { turnId: string; ids: string[] }[]): Promise<{ turnId: string; ids: string[] }[]> {
-  const found = await advisorModelsIn($, path, list.flatMap(p => p.ids))
-  const left: { turnId: string; ids: string[] }[] = []
-  for (const p of list) {
-    const models: Record<string, number> = {}
-    for (const id of p.ids) {
-      const m = found[id]
-      if (m) models[m] = (models[m] ?? 0) + 1
-    }
-    if (Object.keys(models).length > 0) await addAdvisorModels($, p.turnId, models)
-    const missing = p.ids.filter(id => !found[id])
-    if (missing.length > 0) left.push({ turnId: p.turnId, ids: missing })
-  }
-  return left
-}
-
-async function advisorModelsIn($: EngineInterface, path: string, ids: readonly string[]): Promise<Record<string, string>> {
-  try {
-    const size = (await $.fs.stat(path)).size
-    if (size <= READ_LIMIT) return advisorModelsByIds(await $.fs.read(path), ids)
-    const ran = await $.process.run(['node', `${$.plugin.root}/tools/advisor-models.mjs`, path, ...ids], { timeoutMs: 20_000 }).catch((err: unknown) => ({ exitCode: -1, stdout: '', stderr: String(err) }))
-    return ran.exitCode === 0 ? parseAdvisorModels(ran.stdout) : {}
-  } catch (err) {
-    log($, `advisor model scan failed — ${String(err)}`)
-    return {}
-  }
-}
-
-async function addAdvisorModels($: EngineInterface, turnId: string, models: Record<string, number>): Promise<void> {
-  const now = await read($, live)
-  if (now && now.turnId === turnId) {
-    await update($, live, prev => (prev ? { ...prev, details: withAdvisorModelsUpTo(prev.details, prev.advisorCalls ?? 0, models) } : prev))
-    return
-  }
-  await updateTurns($, list => {
-    const i = list.findLastIndex(s => s.turnId === turnId)
-    const s = list[i]
-    return s ? [...list.slice(0, i), { ...s, details: withAdvisorModelsUpTo(s.details ?? [], s.advisorCalls ?? 0, models) }, ...list.slice(i + 1)] : list
-  })
-}
-
-async function advisorCallsInFile($: EngineInterface, path: string): Promise<AdvisorCall[]> {
-  const size = (await $.fs.stat(path)).size
-  if (size <= READ_LIMIT) return advisorCallsIn(await $.fs.read(path))
-  const ran = await $.process.run(['node', `${$.plugin.root}/tools/advisor-models.mjs`, '--all', path], { timeoutMs: 60_000 }).catch((err: unknown) => ({ exitCode: -1, stdout: '', stderr: String(err) }))
-  if (ran.exitCode !== 0) log($, `advisor model fill could not read the transcript — node exit ${ran.exitCode} ${String(ran.stderr ?? '').trim().slice(0, 120)}`)
-  return ran.exitCode === 0 ? parseAdvisorCalls(ran.stdout) : []
-}
-
-async function fillOldAdvisor($: EngineInterface): Promise<void> {
-  if (!(await read($, turnSummaries)).some(t => (t.advisorCalls ?? 0) > advisorModelSum(t.details))) return
-  const calls = await advisorCallsInFile($, await transcriptPath($))
-  const skip = new Set((await read($, advisorPending)).map(p => p.turnId))
-  const liveId = (await read($, live))?.turnId
-  if (liveId) skip.add(liveId)
-  const hasOlder = ((await read($, turnsOlder))?.count ?? 1) > 0
-  const tried = fillAdvisorModels(await read($, turnSummaries), calls, skip, hasOlder)
-  if (tried.filled === 0) return
-  await updateTurns($, list => fillAdvisorModels(list, calls, skip, hasOlder).list)
-  await shareAdvisor($).catch(() => {})
-  $.ui.invalidate('ui.render')
-}
-
-async function trimAdvisor($: EngineInterface, over: number): Promise<void> {
-  const now = await read($, live)
-  const cut = Math.min(over, now?.advisorUsd ?? 0)
-  if (!now || cut < APP_MIN_USD) return
-  trackedUsd -= cut
-  await addAdvisorCost($, -cut, 0, now.turnId)
-}
-
 async function fixAppRequests($: EngineInterface, mark: NonNullable<typeof idleMark>): Promise<void> {
   if (idleMark !== mark || mark.isFixed) return
   const got = await appExtraSince($, mark)
@@ -2181,32 +2100,6 @@ async function addAppCost($: EngineInterface, usd: number, label: string): Promi
       return s ? [...list.slice(0, -1), add(s, s.details ?? [])] : list
     })
   }
-}
-
-async function addAdvisorCost($: EngineInterface, usd: number, calls: number, turnId: string | null): Promise<void> {
-  await addExtraSpend($, usd)
-  const add = <T extends { cost: CostParts; advisorUsd?: number; advisorCalls?: number }>(t: T, details: readonly StepDetail[]) => ({
-    ...t,
-    cost: { ...t.cost, usd: Math.max(0, t.cost.usd + usd) },
-    advisorUsd: Math.max(0, (t.advisorUsd ?? 0) + usd),
-    advisorCalls: (t.advisorCalls ?? 0) + calls,
-    details: withAdvisorStep(details, usd, calls),
-  })
-  const now = await read($, live)
-  if (now && (turnId === null || now.turnId === turnId)) {
-    await update($, live, prev => (prev ? add(prev, prev.details) : prev))
-  } else {
-    await updateTurns($, list => {
-      let i = list.length - 1
-      if (turnId !== null) {
-        const found = list.findLastIndex(s => s.turnId === turnId)
-        if (found >= 0) i = found
-      }
-      const s = list[i]
-      return s ? [...list.slice(0, i), add(s, s.details ?? []), ...list.slice(i + 1)] : list
-    })
-  }
-  await shareAdvisor($).catch(() => {})
 }
 
 async function addCompactStep($: EngineInterface, parts: CostParts | null, before: number): Promise<void> {
@@ -2294,7 +2187,7 @@ async function findBoundary($: EngineInterface, sinceMs: number): Promise<Bounda
     const path = await transcriptPath($)
     const own = await $.session.id()
     if ((await $.fs.stat(path)).size <= READ_LIMIT) return lastBoundaryAfter(await $.fs.read(path), own, sinceMs)
-    const ran = await $.process.run(['node', `${$.plugin.root}/tools/last-compact.mjs`, path, own, String(sinceMs)], { timeoutMs: 20_000 })
+    const ran = await runNode($, [`${$.plugin.root}/tools/last-compact.mjs`, path, own, String(sinceMs)], { timeoutMs: 20_000 })
     if (ran.exitCode !== 0) await noteCompact($, `could not read the transcript for a boundary — node exit ${ran.exitCode} ${ran.stderr.trim().slice(0, 120)}`)
     const out = ran.exitCode === 0 ? ran.stdout.trim() : '-'
     if (out === '-' || out === '') return null
@@ -2435,7 +2328,7 @@ async function ultraNow($: EngineInterface): Promise<boolean> {
   let isOn: boolean
   if (size <= READ_LIMIT) isOn = ultraStateOf(await $.fs.read(path)) ?? false
   else {
-    const ran = await $.process.run(['node', `${$.plugin.root}/tools/scan-transcript.mjs`, path, '--ultra', String(prev?.size ?? 0)], { timeoutMs: 60_000 })
+    const ran = await runNode($, [`${$.plugin.root}/tools/scan-transcript.mjs`, path, '--ultra', String(prev?.size ?? 0)], { timeoutMs: 60_000 })
     if (ran.exitCode !== 0) return prev?.isOn ?? false
     const v = ran.stdout.trim()
     isOn = v === 'on' ? true : v === 'off' ? false : (prev?.isOn ?? false)
@@ -2475,7 +2368,6 @@ async function closeTurn($: EngineInterface, text: string, isAborted = false): P
     steps: now.steps,
     cost: now.cost,
     ...(now.appUsd ? { appUsd: now.appUsd } : {}),
-    ...(now.advisorUsd ? { advisorUsd: now.advisorUsd, advisorCalls: now.advisorCalls ?? 1 } : {}),
     ...(now.rewriteUsd ? { rewriteUsd: now.rewriteUsd, ...(now.rewriteWhy ? { rewriteWhy: now.rewriteWhy } : {}) } : {}),
     prompt: now.prompt,
     atMs: await $.clock.now(),
@@ -3896,6 +3788,7 @@ function paneMainActs($: EngineInterface): PaneMainActions {
       $.ui.invalidate('ui.render')
     },
     toggleFold: key => void toggleFold($, key),
+    closeNodeNote: () => void closeNodeNote($),
     ...autoPaneActs($),
   }
 }
@@ -3991,8 +3884,6 @@ export const register: Register = on => {
       .catch(() => {})
       .then(() => fillOlder($))
       .catch(() => {})
-      .then(() => fillOldAdvisor($))
-      .catch(err => log($, `advisor model fill failed — ${String(err)}`))
     void loadFlow($)
       .then(() => refreshUsage($, { categories: true, pushHistory: false }))
       .catch(() => {})
@@ -4071,7 +3962,6 @@ export const register: Register = on => {
     const isMain = e.agentId === undefined
     if (isMain) mainTurn = null
     if (!isMain) await markAgentsDone($, id => id === e.agentId)
-    if (!isMain) void resolveAdvisorModels($, e.agentId).catch(err => log($, `advisor model failed — ${String(err)}`))
     if (isMain) {
       await refreshTtl($)
       await update($, ttlConfig, () => null)
@@ -4085,10 +3975,9 @@ export const register: Register = on => {
         const got = await appExtraSince($, mark)
         if (got && got.extra >= APP_MIN_USD) {
           await addAppCost($, got.extra, e.isAborted ? L('중단 · 도중 끊긴 요청 등', 'stopped · interrupted requests, etc.') : L('질문 도중 · 앱 자체 요청', 'during the question · app requests'))
-        } else if (got && got.extra <= -APP_MIN_USD) await trimAdvisor($, -got.extra)
+        }
       }
       await closeTurn($, e.answer.trim() !== '' ? e.answer : lastStepAnswer, e.isAborted)
-      void resolveAdvisorModels($, undefined).catch(err => log($, `advisor model failed — ${String(err)}`))
       lastStepAnswer = ''
       await markIdle($)
       void refreshSpend($).catch(() => {})
@@ -4194,7 +4083,6 @@ export const register: Register = on => {
     await ensureLang($)
     if (e.agentId === undefined) await autoEvent($, { type: 'step', turnId: e.turnId }).catch(() => {})
     if (e.agentId === undefined && e.index === 0) void watchUltra($, e.turnId).catch(() => {})
-    const before = await ledgerMark($).catch(() => null)
     const startAt = e.agentId === undefined ? await $.clock.now() : null
     const result = yield* next(e)
     if (e.agentId === undefined && typeof result.answer === 'string' && result.answer.trim() !== '') {
@@ -4215,10 +4103,7 @@ export const register: Register = on => {
         const t = result.usage
         const sum = t.input_tokens + t.cache_read_input_tokens + t.cache_creation_input_tokens
         const ctxNow = stepCtxOf(t, result.serverToolUses, lastCtxOf(await readFlow($)))
-        const afterAdvisor = lastMainAdvisor
-        lastMainAdvisor = advisorCallsOf(result.serverToolUses) > 0
-        if (cost) await recordStep($, e.turnId, cost, t, ctxNow, stepLabel(result.toolUses), t.model, e.effort, switchedFrom, startAt, afterAdvisor)
-        void shareAdvisorOnce($, ctxNow).catch(() => {})
+        if (cost) await recordStep($, e.turnId, cost, t, ctxNow, stepLabel(result.toolUses), t.model, e.effort, switchedFrom, startAt)
         const justMeasured = cost && ctxNow === sum ? compactJustMeasured(await readFlow($)) : null
         if (justMeasured) void measureFixed($, justMeasured.atMs, t.cache_read_input_tokens).catch(() => {})
         if (measureAfterCompact) {
@@ -4250,15 +4135,6 @@ export const register: Register = on => {
         await autoEvent($, { type: 'afterStep', ctx: ctxNow })
       } catch {
       }
-    }
-    const calls = advisorCallsOf(result.serverToolUses)
-    if (calls > 0 && before) {
-      const turnId = e.agentId === undefined ? e.turnId : (agentInfo.get(e.agentId)?.turnId ?? null)
-      const isAdded = await recordAdvisor($, before, calls, turnId).catch(err => {
-        log($, `advisor record failed — ${String(err)}`)
-        return false
-      })
-      if (isAdded && turnId !== null) await noteAdvisorIds($, turnId, e.agentId, result.serverToolUses).catch(err => log($, `advisor ids failed — ${String(err)}`))
     }
     return result
   })
@@ -4551,7 +4427,7 @@ export const register: Register = on => {
       body = drawPaneMain(
         ui,
         e.surface,
-        { u, sums: allSums, nowMs, now: nowTurn, phase, kind, detail: qDetail, tally, fullIds, flow: flowNow, flowLoaded: flowLoadedNow, flowNote: flowNoteNow, widthPx, effectsAll: effectsAllNow, flowAll: flowAllNow, opt, inputs: inputsNow, perm, cardsOpen: open, expanded, historyAll: historyAllNow, s: sNowPane, cols, g, timingErr, open: openNow, auto: autoInfo, mode: shownMode, allLine, rateSince },
+        { u, sums: allSums, nowMs, now: nowTurn, phase, kind, detail: qDetail, tally, fullIds, flow: flowNow, flowLoaded: flowLoadedNow, flowNote: flowNoteNow, widthPx, effectsAll: effectsAllNow, flowAll: flowAllNow, opt, inputs: inputsNow, perm, cardsOpen: open, expanded, historyAll: historyAllNow, s: sNowPane, cols, g, timingErr, open: openNow, auto: autoInfo, mode: shownMode, allLine, isNodeNote: await isNodeNoteOn($), rateSince },
         paneMainActs($),
       )
     }

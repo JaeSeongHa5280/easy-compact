@@ -4,6 +4,18 @@ easy-compact 의 버전마다 바뀐 것입니다. 버전 번호는 [유의적 �
 
 **업데이트 받기:** Claude 에게 `이 플러그인 업데이트해줘: easy-compact (claude plugin marketplace update easy-compact 후 claude plugin update easy-compact@easy-compact)` 를 보내거나, 셸에서 그 두 줄 → Claude 다시 켜기 — [업데이트 받기](README.ko.md#업데이트-받기) 참고.
 
+## [2.3.0] — 2026-12-21
+
+**Node.js 가 없어도 오늘 · 이번 달 금액이 나옵니다. advisor 기능은 뺐습니다 — Claude Code 가 2027년 1월 5일에 advisor 를 끕니다.**
+
+### 새로 생김
+- **Node.js 없이도 오늘 · 이번 달 금액** — Node.js 가 없거나 실패하면 이지 컴팩트가 세션 기록을 직접 나눠 읽어 셉니다(같은 규칙 · 같은 캐시 파일). 큰 기록을 나눠 읽지 못하는 옛 Claude Code 에서 Node.js 도 없으면 패널 **모든 세션** 줄에 재지 못했다고 나옵니다.
+- **Node.js 설치 안내** — Node.js 가 필요한 일에서 `node` 를 찾지 못하면 패널 현황 탭의 모든 세션 금액 줄 아래에 짧은 안내와 nodejs.org 링크가 뜹니다. **닫기** 를 누르면 다시 뜨지 않습니다. 이지 컴팩트가 내려받거나 설치하지는 않습니다.
+
+### 뺌
+- **advisor 기능** — Claude Code 가 advisor 를 2027년 1월 5일(UTC)에 끕니다([Claude Code 문서](https://code.claude.com/docs/en/advisor)). 질문별 *advisor N번 $X · Opus 5.5* 줄(질문 나눔 · 동작 줄 · 답변 칩 · 세션 합)과 그 그림, 「캐시 다시 씀」 까닭 *advisor 부른 뒤*, 이지 세션과 나누던 advisor 값(`~/.claude/plugins/data/advisor-use/`)을 뺐습니다. 남은 그 파일은 보관 기간이 지나면 세션 기록처럼 지워집니다.
+- 금액은 그대로입니다 — 전에 부른 advisor 값은 질문 값 · 세션 합 · 오늘 · 이번 달에 그대로 듭니다. 따로 줄 없이 **메인** 금액에 섞여 보입니다. 1월 5일 전에 advisor 를 부르면 그 값은 질문 끝 *⚙ 앱 자체 요청* 에 듭니다. advisor 를 부른 요청의 컨텍스트를 실제 크기로 보는 1.3.0 고침도 그대로입니다.
+
 ## [2.2.1] — 2026-12-07
 
 **「캐시 다시 씀」의 까닭을 읽기 쉬운 말로 바꿨습니다. 비어 있던 곳에도 붙습니다. 다른 세션에서 올린 최대 컨텍스트는 저절로 따라갑니다.**

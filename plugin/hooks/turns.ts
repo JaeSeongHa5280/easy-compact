@@ -1,7 +1,7 @@
 import type { CostParts, EffortOutput, LiveTurn, QuestionCells, RewriteWhy, StepDetail, StepSwitch, Tokens, TurnsOlder, TurnSummary } from '../types'
 import { costOf, dayOf, engineOfLine, modelKey, tailOf } from './cost'
 import { advisorTokensOf } from './flow'
-import type { AdvisorCall, FlowRecord } from './flow'
+import type { FlowRecord } from './flow'
 import { L } from './i18n'
 import { agentSum, promptHead } from './text'
 
@@ -25,32 +25,16 @@ export function parseTurnsOlder(text: string): TurnsOlder | null {
   const o = (j as { older?: Partial<TurnsOlder> } | null)?.older
   const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0
   if (!o || !isNum(o.count) || !isNum(o.usd) || !isNum(o.agentUsd) || !isNum(o.appUsd)) return null
-  const models = addModelCounts(undefined, o.advisorModels)
-  const advisor = isNum(o.advisorUsd) && o.advisorUsd > 0 ? { advisorUsd: o.advisorUsd, advisorCalls: isNum(o.advisorCalls) ? o.advisorCalls : 0, ...(models ? { advisorModels: models } : {}) } : {}
-  return { count: o.count, usd: o.usd, agentUsd: o.agentUsd, appUsd: o.appUsd, ...advisor, ...(o.rebuilt === true ? { rebuilt: true as const } : {}) }
-}
-
-export function addModelCounts(a: Readonly<Record<string, number>> | undefined, b: unknown): Record<string, number> | undefined {
-  const out: Record<string, number> = { ...(a ?? {}) }
-  if (b && typeof b === 'object') {
-    for (const [m, n] of Object.entries(b as Record<string, unknown>)) {
-      if (typeof n === 'number' && Number.isFinite(n) && n > 0) out[m] = (out[m] ?? 0) + n
-    }
-  }
-  return Object.keys(out).length > 0 ? out : undefined
+  return { count: o.count, usd: o.usd, agentUsd: o.agentUsd, appUsd: o.appUsd, ...(o.rebuilt === true ? { rebuilt: true as const } : {}) }
 }
 
 export function foldOlder(older: TurnsOlder, dropped: readonly TurnSummary[]): TurnsOlder {
   return dropped.reduce<TurnsOlder>((o, t) => {
-    const advisorUsd = (o.advisorUsd ?? 0) + (t.advisorUsd ?? 0)
-    const advisorCalls = (o.advisorCalls ?? 0) + (t.advisorCalls ?? 0)
-    const advisorModels = addModelCounts(o.advisorModels, t.details?.find(d => d.advisor)?.advisorModels)
     return {
       count: o.count + 1,
       usd: o.usd + t.cost.usd,
       agentUsd: o.agentUsd + (agentSum(t.details)?.usd ?? 0),
       appUsd: o.appUsd + (t.appUsd ?? 0),
-      ...(advisorUsd > 0 ? { advisorUsd, advisorCalls, ...(advisorModels ? { advisorModels } : {}) } : {}),
       ...(o.rebuilt || t.rebuilt ? { rebuilt: true as const } : {}),
     }
   }, older)
@@ -73,10 +57,19 @@ export function parseTurnsFile(text: string): TurnSummary[] | null {
   const o = j as { v?: unknown; turns?: unknown } | null
   if (!o || o.v !== TURNS_V || !Array.isArray(o.turns)) return null
   const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
-  return (o.turns as unknown[]).filter((t): t is TurnSummary => {
-    const s = t as Partial<TurnSummary> | null
-    return !!s && typeof s.prompt === 'string' && isNum(s.steps) && isNum(s.atMs) && !!s.cost && isNum(s.cost.usd)
-  })
+  return (o.turns as unknown[])
+    .filter((t): t is TurnSummary => {
+      const s = t as Partial<TurnSummary> | null
+      return !!s && typeof s.prompt === 'string' && isNum(s.steps) && isNum(s.atMs) && !!s.cost && isNum(s.cost.usd)
+    })
+    .map(withoutAdvisorLine)
+}
+
+export function withoutAdvisorLine(t: TurnSummary): TurnSummary {
+  const { advisorCalls, ...rest } = t as TurnSummary & { advisorCalls?: unknown }
+  const details = t.details?.filter(d => !(d as { advisor?: unknown }).advisor)
+  if (advisorCalls === undefined && details?.length === t.details?.length) return t
+  return details ? { ...rest, details } : rest
 }
 
 const ZERO: CostParts = { read: 0, write: 0, output: 0, input: 0, usd: 0 }
@@ -161,11 +154,11 @@ export function agentRunFromText(id: string, text: string, own: string | null = 
 }
 
 export function turnsFromRecords(records: readonly FlowRecord[], agents: readonly AgentRun[] = []): TurnSummary[] {
-  type Q = { startMs: number; endMs: number; prompt: string; steps: number; cost: CostParts; ctx: number | null; model?: string; details: StepDetail[]; advisorUsd: number; advisorCalls: number }
+  type Q = { startMs: number; endMs: number; prompt: string; steps: number; cost: CostParts; ctx: number | null; model?: string; details: StepDetail[]; advisorUsd: number }
   const qs: Q[] = []
   let cur: Q | null = null
   const open = (atMs: number, text: string): Q => {
-    const q: Q = { startMs: atMs, endMs: atMs, prompt: promptHead(text), steps: 0, cost: ZERO, ctx: null, details: [], advisorUsd: 0, advisorCalls: 0 }
+    const q: Q = { startMs: atMs, endMs: atMs, prompt: promptHead(text), steps: 0, cost: ZERO, ctx: null, details: [], advisorUsd: 0 }
     qs.push(q)
     return q
   }
@@ -173,8 +166,6 @@ export function turnsFromRecords(records: readonly FlowRecord[], agents: readonl
     const usd = costOf(tokens, model, undefined, dayOf(atMs), engine)?.usd ?? 0
     q.cost = { ...q.cost, usd: q.cost.usd + usd }
     q.advisorUsd += usd
-    q.advisorCalls++
-    q.details = withAdvisorStep(q.details, usd, 1, model !== '?' ? { [model]: 1 } : undefined)
   }
   for (const r of records) {
     if (r.kind === 'q') cur = open(r.atMs, r.text ?? '')
@@ -208,7 +199,7 @@ export function turnsFromRecords(records: readonly FlowRecord[], agents: readonl
       tail: '',
       steps: q.steps,
       cost: q.cost,
-      ...(q.advisorCalls > 0 ? { advisorUsd: q.advisorUsd, advisorCalls: q.advisorCalls } : {}),
+      ...(q.advisorUsd > 0 ? { advisorUsd: q.advisorUsd } : {}),
       prompt: q.prompt,
       atMs: q.endMs,
       contextTokens: q.ctx,
@@ -303,24 +294,8 @@ export function withAppStep(details: readonly StepDetail[], label: string, usd: 
   return details.map((d, j) => (j === i ? { ...d, usd: d.usd + usd } : d))
 }
 
-export function withAdvisorStep(details: readonly StepDetail[], usd: number, calls: number, models?: Readonly<Record<string, number>>): StepDetail[] {
-  const i = details.findIndex(d => d.advisor)
-  if (i < 0) {
-    const added = addModelCounts(undefined, models)
-    return calls > 0 ? [...details, { label: 'advisor', usd, advisor: calls, ...(added ? { advisorModels: added } : {}) }] : [...details]
-  }
-  return details.map((d, j) => {
-    if (j !== i) return d
-    const merged = addModelCounts(d.advisorModels, models)
-    return { ...d, usd: Math.max(0, d.usd + usd), advisor: (d.advisor ?? 0) + calls, ...(merged ? { advisorModels: merged } : {}) }
-  })
-}
-
 export function trimDetails(details: readonly StepDetail[], max: number): StepDetail[] {
-  if (details.length <= max) return [...details]
-  const advisor = details.findIndex(d => d.advisor)
-  const cut = details.slice(-max)
-  return advisor < 0 || advisor >= details.length - max ? cut : [details[advisor]!, ...cut.slice(1)]
+  return details.length <= max ? [...details] : details.slice(-max)
 }
 
 export function withRewriteWhy<T extends { rewriteWhy?: RewriteWhy; rewriteTop?: number; details?: StepDetail[] }>(turn: T, rewrite: number, why: RewriteWhy): T {
@@ -330,63 +305,6 @@ export function withRewriteWhy<T extends { rewriteWhy?: RewriteWhy; rewriteTop?:
     ...(turn.details ? { details: turn.details.map(d => (d.rewrite === rewrite && !d.rewhy ? { ...d, rewhy: why } : d)) } : {}),
     ...(!turn.rewriteWhy && rewrite >= top ? { rewriteWhy: why } : {}),
   }
-}
-
-export function advisorModelSum(details: readonly StepDetail[] | undefined): number {
-  return Object.values(details?.find(d => d.advisor)?.advisorModels ?? {}).reduce((s, n) => s + n, 0)
-}
-
-export function withAdvisorModelsUpTo(details: readonly StepDetail[], calls: number, models: Readonly<Record<string, number>>): StepDetail[] {
-  return calls > 0 && advisorModelSum(details) >= calls ? [...details] : withAdvisorStep(details, 0, 0, models)
-}
-
-export function setAdvisorModels(details: readonly StepDetail[], models: Readonly<Record<string, number>>): StepDetail[] {
-  const i = details.findIndex(d => d.advisor)
-  return details.map((d, j) => (j === i ? { ...d, advisorModels: { ...models } } : d))
-}
-
-export function fillAdvisorModels(
-  list: readonly TurnSummary[],
-  calls: readonly AdvisorCall[],
-  skip: ReadonlySet<string>,
-  hasOlder: boolean,
-): { list: TurnSummary[]; seen: number; filled: number; why: Record<string, number> } {
-  const done = calls.filter((c): c is AdvisorCall & { atMs: number } => c.isDone && c.atMs !== null)
-  const why: Record<string, number> = {}
-  let seen = 0
-  let filled = 0
-  const out = list.map((t, i) => {
-    const n = t.advisorCalls ?? 0
-    if (n <= 0 || advisorModelSum(t.details) >= n) return t
-    seen++
-    const lo = i > 0 ? list[i - 1]!.atMs : -Infinity
-    const found = done.filter(c => c.atMs > lo && c.atMs <= t.atMs)
-    const miss =
-      t.turnId !== undefined && skip.has(t.turnId)
-        ? 'pending'
-        : i === 0 && hasOlder
-          ? 'first'
-          : !t.details?.some(d => d.advisor)
-            ? 'noLine'
-            : found.length !== n
-              ? 'count'
-              : found.some(c => !c.model)
-                ? 'model'
-                : null
-    if (miss) {
-      why[miss] = (why[miss] ?? 0) + 1
-      return t
-    }
-    const models: Record<string, number> = {}
-    for (const c of found) models[c.model!] = (models[c.model!] ?? 0) + 1
-    filled++
-    return { ...t, details: setAdvisorModels(t.details ?? [], models) }
-  })
-  return { list: out, seen, filled, why }
-}
-
-export function advisorCallsOf(uses: readonly { name: string; endedAt?: number }[] | undefined): number {
-  return (uses ?? []).filter(u => u.name === 'advisor' && u.endedAt !== undefined).length
 }
 
 export function olderOf(fileOlder: TurnsOlder | null, list: readonly TurnSummary[]): TurnsOlder | null {

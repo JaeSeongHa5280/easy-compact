@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-2.2.1-4c9be8" alt="Version 2.2.1">
+  <img src="https://img.shields.io/badge/version-2.3.0-4c9be8" alt="Version 2.3.0">
   <img src="https://img.shields.io/badge/Claude_Code-plugin-D97757" alt="Claude Code plugin">
   <img src="https://img.shields.io/badge/requires-Claude_Code_2.1.295%2B-4c9be8" alt="Requires Claude Code 2.1.295 or later">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license">
@@ -36,7 +36,7 @@
 | **To update** | Desktop app: **Claude → Check for Updates** (macOS) or **Help → Check for Updates** (Windows), then start a new session. Terminal: `claude update`. Homebrew's `claude-code` follows the slower stable channel and is still too old — use `brew install --cask claude-code@latest`. |
 | **git** | Needed to add the marketplace from GitHub — `git --version` should print a version. macOS: if a developer-tools prompt opens, install them. Windows: [Git for Windows](https://git-scm.com/downloads/win). |
 | **Where it shows** | The Claude desktop app (Code tab), `claude` in a terminal, and the Claude Code extension's chat panel in VS Code (from 1.5.0 — see [VS Code too](#8-vs-code-too)). Not in `claude -p`, cloud sessions or WSL sessions. |
-| **Optional** | Node.js 14.8+ — draws the early part of very long sessions (records over 4 MB) that began before you installed, and counts today · this month (the pane's All sessions line and the bar option). |
+| **Optional** | Node.js 14.8+ — draws the early part of very long sessions (records over 4 MB) that began before you installed. Today · this month work without it. |
 | **Tested on** | Windows 11 — desktop app, terminal, VS Code (Claude Code extension 2.1.326). Nothing in the code is OS-specific, but macOS and Linux haven't been tried on real machines yet — reports welcome. |
 
 ## Install
@@ -113,6 +113,13 @@ No cloning into `~/.claude` and no `settings.json` edits are involved. Just want
 
 </details>
 
+## What's new in 2.3.0
+
+**Today and this month now show without Node.js. The advisor features are gone — Claude Code turns the advisor off on January 5, 2027.**
+
+- **Today and this month without Node.js** — when Node.js isn't there or fails, easy-compact reads the session records itself, in pieces. When `node` can't be found, the pane's Overview tab shows a short install note (**Close** hides it for good).
+- **Advisor features removed** — the per-question *advisor ×N $X* line, the name of the model that answered, the *after advisor* reason for a cache rewrite and the advisor numbers shared with easy-session. Advisor calls made before still count in question costs, the session total and today / this month, shown as part of **main**.
+
 ## What's new in 2.2.1
 
 ***Cache rewrite* now gives its reason in plain words, including where it used to give none.**
@@ -126,7 +133,7 @@ No cloning into `~/.claude` and no `settings.json` edits are involved. Just want
 
 - **Saved value row** — when the value saved in Claude settings for this model differs from the one in effect in this session, the Overview compact card and the Settings **Compact** tab show *Saved value 400k · this session 1M* **[Apply 400k]**. A value changed in another session may not take effect right away in sessions that were already open. **[Apply]** sets only this session.
 - **Confirm before lowering** — when sessions on that model are larger than the new auto-compact size, it shows how many and how large and asks **[Cancel]** **[Apply anyway]**. The value doesn't change while compacting or while an answer is running.
-- **Why the cache was rewritten** — *cold · idle 16h 31m* · *model switched* · *after advisor*. With easy-session 0.1.37 the advisor chip also shows an estimate for one call (*~$1.37 per call*).
+- **Why the cache was rewritten** — *cold · idle 16h 31m* · *model switched*.
 
 ## What's new in 2.1.0
 
@@ -218,10 +225,9 @@ No cloning into `~/.claude` and no `settings.json` edits are involved. Just want
 
 ## What's new in 1.3.0
 
-- **An advisor cost line** — a question that called the advisor gets its own line, *advisor ×N $X · Opus 5.5* (question split, step lines, answer chip, session total). It used to be mixed into *⚙ app's own requests*.
 - **Fable 5.2 and Mythos 5.2 rates** — input $8, output $40, cache read $0.20. Without their own row, reads showed 5× high.
 - **Context no longer reads double on requests that called the advisor** — the flow bars, the peak and the growth per request are the real size, and Easy Auto doesn't compact at half its range.
-- **A subagent starting no longer splits the question's record** — the question's text and earlier steps stay, and subagent and advisor costs land on their own question.
+- **A subagent starting no longer splits the question's record** — the question's text and earlier steps stay, and subagent costs land on their own question.
 - **The session record is read after the working folder changes**, and the card no longer loses a blank line early on Claude Code 2.1.321.
 
 ## What's new in 1.2.0
@@ -497,7 +503,7 @@ Also on the bar: this session's cost so far (yellow · orange · red at $10 · $
 
 <img src="docs/img/history.png" width="760" alt="A finished question opened: read, write and output (incl. thinking) split, then each step">
 
-**Open any finished question** (detailed view): main (read / write / output — output includes thinking tokens, marked *(incl. thinking)*, and is split by effort like *(incl. thinking — Extra $0.03 · Max $0.30)* when the effort changed partway) · 🤖 agents · 🗜 compact · advisor (*advisor ×N $X · Opus 5.5*, only on questions that called it) · ⚙ app's own requests, then each step (newest on top; the rest fold into *N earlier steps* at the bottom). If a step's text is cut off, **[Full text ▾]** opens all of that question's step text. `(+42k)` is how much context that question added. Questions where the model or effort changed get a 🔄 — *🔄 effort change from this question: High → Max* when it differs from the previous question, *🔄 effort change from request 5: Extra → Max* when it changed partway, with the same text at the end of that request's step line. A question that ran with Ultracode shows its effort level in brackets (a purple *Ultracode(Max)*; turning it on reads *Max → Ultracode(Max)*). The simple view doesn't open questions — each shows its total and `N requests · 🤖 N agents`. Question costs survive restarting the app and reopening older sessions, and a question you stop mid-answer stays as *⏹ stopped*. The question log keeps 60, but totals cover the whole session (questions pushed out are counted separately — requests in the total that no question caught show as *Outside questions $X*). A forked session counts only its own share after the fork.
+**Open any finished question** (detailed view): main (read / write / output — output includes thinking tokens, marked *(incl. thinking)*, and is split by effort like *(incl. thinking — Extra $0.03 · Max $0.30)* when the effort changed partway) · 🤖 agents · 🗜 compact · ⚙ app's own requests, then each step (newest on top; the rest fold into *N earlier steps* at the bottom). If a step's text is cut off, **[Full text ▾]** opens all of that question's step text. `(+42k)` is how much context that question added. Questions where the model or effort changed get a 🔄 — *🔄 effort change from this question: High → Max* when it differs from the previous question, *🔄 effort change from request 5: Extra → Max* when it changed partway, with the same text at the end of that request's step line. A question that ran with Ultracode shows its effort level in brackets (a purple *Ultracode(Max)*; turning it on reads *Max → Ultracode(Max)*). The simple view doesn't open questions — each shows its total and `N requests · 🤖 N agents`. Question costs survive restarting the app and reopening older sessions, and a question you stop mid-answer stays as *⏹ stopped*. The question log keeps 60, but totals cover the whole session (questions pushed out are counted separately — requests in the total that no question caught show as *Outside questions $X*). A forked session counts only its own share after the fork.
 
 <img src="docs/img/question-cost.png" width="900" alt="The blue question-cost chip under an answer, opened into main requests, agents and steps; hovering it marks each block of the answer with a bar on its left and outlines its row in the Easy Compact pane">
 
@@ -639,7 +645,7 @@ Still stuck? See [Something wrong?](#something-wrong--report-it) below.
 - **Everything stays on your machine.** easy-compact reads your local session records and never goes online by itself. Only when you press **[Check for updates]** · **[Update]** under the pane's version button does Claude Code (the `claude plugin` commands) fetch the marketplace from GitHub. The one exception: if you show amounts in won (Settings › General › Currency), it fetches the ECB USD→KRW reference rate (71 bytes) from frankfurter.app whenever today's rate hasn't been fetched yet (so about once a day).
 - **Platforms:** built and tested on Windows 11. Nothing in the code is OS-specific, but macOS and Linux haven't been tried on real machines yet — reports welcome.
 - **Desktop app:** right after the pane opens, the first click inside it only moves focus — click once more.
-- Records over 4 MB are read with Node.js (14.8+). Without `node`, a very long session is drawn from when you installed, and the pane says so. Today · this month are counted with Node.js too — without it those bar cells don't appear and the pane's **All sessions** line says *Not measured* and why. Other sessions' transcripts (token counts only) are read only while that option is on or the pane's Overview tab is open in the Detailed view. Today · this month are cut at UTC midnight. They include what easy-compact measured for requests that aren't in the session records — compact summaries and Claude Code's own background requests (earlier days come from the cost-per-question history). Use on other computers and on the web isn't counted.
+- Records over 4 MB are read with Node.js (14.8+). Without `node`, a very long session is drawn from when you installed, and the pane says so. Today · this month are counted with Node.js when it's there; without it, easy-compact reads the records itself, in pieces. On an older Claude Code that can't read a large file in pieces, and with no Node.js, those bar cells don't appear and the pane's **All sessions** line says *Not measured*. When Node.js can't be found, the pane's Overview tab asks you to install it; press **Close** and it won't come back. Other sessions' transcripts (token counts only) are read only while that option is on or the pane's Overview tab is open in the Detailed view. Today · this month are cut at UTC midnight. They include what easy-compact measured for requests that aren't in the session records — compact summaries and Claude Code's own background requests (earlier days come from the cost-per-question history). Use on other computers and on the web isn't counted.
 
 ## License
 
