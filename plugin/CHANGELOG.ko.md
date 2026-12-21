@@ -4,6 +4,13 @@ easy-compact 의 버전마다 바뀐 것입니다. 버전 번호는 [유의적 �
 
 **업데이트 받기:** Claude 에게 `이 플러그인 업데이트해줘: easy-compact (claude plugin marketplace update easy-compact 후 claude plugin update easy-compact@easy-compact)` 를 보내거나, 셸에서 그 두 줄 → Claude 다시 켜기 — [업데이트 받기](README.ko.md#업데이트-받기) 참고.
 
+## [2.3.1] — 2026-12-21
+
+**바를 그리지 못하면 빈자리로 두지 않고 오류를 보여 줍니다.**
+
+### 고침
+- **바가 아무 말 없이 사라지지 않음** — 바를 그리다 오류가 나면 입력창 위가 비고 아무 글도 없었습니다. 이제 그 자리에 빨간 한 줄 *이지 컴팩트 바를 그리다 오류가 났습니다 — …* 가 뜹니다. 다시 그려지면 바가 돌아옵니다. 오류는 이지 컴팩트 자료 폴더의 `bar-errors.json` 에도 남아(최근 20개) 제보할 때 붙일 수 있습니다.
+
 ## [2.3.0] — 2026-12-21
 
 **Node.js 가 없어도 오늘 · 이번 달 금액이 나옵니다. advisor 기능은 뺐습니다 — Claude Code 가 2027년 1월 5일에 advisor 를 끕니다.**

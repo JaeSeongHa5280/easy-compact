@@ -118,3 +118,33 @@ export function dumpText(state: Record<string, unknown>): { text: string; lone: 
   const ctrl = (text.match(/\u00[01][0-9a-f]/gi) ?? []).length
   return { text, lone, ctrl }
 }
+
+export type BarError = { at: string; session: string; version: string | null; surface: string; kind: 'throw' | 'timeout'; message: string; where: string[] }
+
+export const BAR_ERRORS_FILE = 'bar-errors.json'
+export const BAR_ERRORS_KEEP = 20
+
+const BAR_LINE_CHARS = 120
+const BAR_MESSAGE_CHARS = 400
+const BAR_WHERE_LINES = 6
+
+const drawable = (s: string) => s.replace(/\p{Cs}/gu, '\uFFFD').replace(/\p{Cc}+/gu, ' ')
+
+type Failure = { kind: 'throw' | 'timeout'; message?: string }
+
+export function barErrorText(f: Failure): string {
+  const first = cut(drawable((f.message ?? '').trim().split('\n')[0] ?? ''), BAR_LINE_CHARS)
+  const why = f.kind === 'timeout' ? [L('너무 오래 걸림', 'took too long'), first].filter(s => s !== '').join(' · ') : first
+  const head = L('이지 컴팩트 바를 그리다 오류가 났습니다', 'Easy Compact failed to draw its bar')
+  return why === '' ? head : `${head} — ${why}`
+}
+
+export function barErrorOf(f: Failure, stack: string, meta: Pick<BarError, 'at' | 'session' | 'version' | 'surface'>): BarError {
+  const frames = stack.split('\n').map(s => s.trim()).filter(s => s.startsWith('at '))
+  return { ...meta, kind: f.kind, message: (f.message ?? '').slice(0, BAR_MESSAGE_CHARS), where: frames.slice(0, BAR_WHERE_LINES) }
+}
+
+export function barErrorsFrom(raw: unknown): BarError[] {
+  if (!Array.isArray(raw)) return []
+  return raw.filter((x): x is BarError => typeof x === 'object' && x !== null && typeof (x as BarError).message === 'string').slice(-BAR_ERRORS_KEEP)
+}

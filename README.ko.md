@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-2.3.0-4c9be8" alt="버전 2.3.0">
+  <img src="https://img.shields.io/badge/version-2.3.1-4c9be8" alt="버전 2.3.1">
   <img src="https://img.shields.io/badge/Claude_Code-plugin-D97757" alt="Claude Code 플러그인">
   <img src="https://img.shields.io/badge/requires-Claude_Code_2.1.295%2B-4c9be8" alt="Claude Code 2.1.295 이상 필요">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT 라이선스">
@@ -112,6 +112,12 @@ claude plugin uninstall easy-compact@easy-compact
 `~/.claude` 에 clone 하거나 `settings.json` 을 고친 것이 없어 이것으로 끝입니다. 잠깐 쉬고 싶을 뿐이면 지우는 대신 [바를 끄세요](#숨기기--접기--다시-켜기).
 
 </details>
+
+## 2.3.1 에서 바뀐 것
+
+**바를 그리지 못하면 빈자리로 두지 않고 오류를 보여 줍니다.**
+
+- **바가 아무 말 없이 사라지지 않음** — 바를 그리다 오류가 나면 그 자리에 빨간 한 줄로 오류가 뜹니다. 다시 그려지면 바가 돌아옵니다. 오류는 제보할 때 붙일 수 있게 파일로도 남습니다 — [바가 안 보이면](#바가-안-보이면) 참고.
 
 ## 2.3.0 에서 바뀐 것
 
@@ -629,6 +635,7 @@ flowchart LR
 3. **다시 켜기** — 데스크톱 앱은 창만 닫지 말고 완전히 끈 뒤 켜고, 새 세션을 엽니다. 터미널은 새 `claude` 세션. VS Code 는 VS Code 를 다시 켭니다 — Claude Code 확장 2.1.326 에서 시험했습니다. 그보다 낮은 확장에선 바가 안 뜰 수 있으니 확장을 업데이트하세요.
 4. **회사 관리 PC** — 관리자가 플러그인 · mod 를 막아 두었으면 뜨지 않습니다.
 5. **턴 끝 "다음 단계" 상자** — 떠 있는 동안 앱이 바를 뺍니다(상자를 닫으면 돌아옴). 위 [입력창 아래 한 줄](#숨기기--접기--다시-켜기)을 켜면 그동안에도 요지가 남습니다.
+6. **바 대신 빨간 한 줄**(2.3.1 부터) — *이지 컴팩트 바를 그리다 오류가 났습니다 — …* 가 보이면 이지 컴팩트에서 오류가 난 것입니다. 그 글을 알려 주시거나 `~/.claude/plugins/data/easy-compact-easy-compact/bar-errors.json` 을 붙여 주세요. 최근 오류 20개와 시각 · 세션 id · 버전이 들어 있습니다. 이 파일은 내 PC 에만 남습니다. 빨간 줄이 없는데 앱을 껐다 켜면 바가 돌아오는 경우도 알려 주세요.
 
 그래도 안 되면 아래 [문제가 생기면](#문제가-생기면--제보)대로 알려 주세요.
 

@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-2.3.0-4c9be8" alt="Version 2.3.0">
+  <img src="https://img.shields.io/badge/version-2.3.1-4c9be8" alt="Version 2.3.1">
   <img src="https://img.shields.io/badge/Claude_Code-plugin-D97757" alt="Claude Code plugin">
   <img src="https://img.shields.io/badge/requires-Claude_Code_2.1.295%2B-4c9be8" alt="Requires Claude Code 2.1.295 or later">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license">
@@ -112,6 +112,12 @@ claude plugin uninstall easy-compact@easy-compact
 No cloning into `~/.claude` and no `settings.json` edits are involved. Just want a break? [Turn the bar off](#hide-fold-bring-it-back) instead.
 
 </details>
+
+## What's new in 2.3.1
+
+**When easy-compact can't draw its bar, it now says so instead of leaving the space empty.**
+
+- **The bar no longer disappears without a word** — a red line in the bar's place shows the error, and the bar comes back at the next draw that works. The error is also kept in a file you can attach to a report — see [Bar not showing?](#bar-not-showing).
 
 ## What's new in 2.3.0
 
@@ -628,6 +634,7 @@ Whether a folded bar opens by itself is **Open the bar when compacting** in the 
 3. **Restart** — quit the desktop app completely (not just the window), open it and start a new session. In a terminal, start a new `claude` session. In VS Code, restart VS Code — it was tested with Claude Code extension 2.1.326; an older extension may not show the bar, so update the extension.
 4. **Managed work machines** — if an administrator has blocked plugins or mods, it won't show.
 5. **The end-of-turn "next step" box** — the app takes the bar away while it is up (close it and the bar comes back). [Line below the input](#hide-fold-bring-it-back) keeps the gist meanwhile.
+6. **A red line instead of the bar** (from 2.3.1) — *Easy Compact failed to draw its bar — …* means easy-compact hit an error. Report that line, or attach `~/.claude/plugins/data/easy-compact-easy-compact/bar-errors.json` (the last 20 errors with the time, session id and version; it stays on your computer). If there is no red line and restarting the app brings the bar back, tell us that too.
 
 Still stuck? See [Something wrong?](#something-wrong--report-it) below.
 

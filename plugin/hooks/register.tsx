@@ -116,8 +116,8 @@ import type { BarActions, BarData } from './ui-bar'
 import { drawPaneGlance, drawPaneHead, drawPaneMain, settingsPreviews } from './ui-pane'
 import type { PaneMainActions } from './ui-pane'
 import { statusLineText } from './status-line'
-import { diagHead, dumpText, nativePath, redactDump, revealArgv } from './diag'
-import type { DiagCounts, DiagView } from './diag'
+import { BAR_ERRORS_FILE, BAR_ERRORS_KEEP, barErrorOf, barErrorsFrom, barErrorText, diagHead, dumpText, nativePath, redactDump, revealArgv } from './diag'
+import type { BarError, DiagCounts, DiagView } from './diag'
 import { isKorean, L, lang, plural, setLang } from './i18n'
 import { setSurface } from './glyph'
 import { foldsInBand, isVscodeSession, paneIsCondensed, paneYieldsToCard, slimInBand, vscodeBarLook } from './vscode'
@@ -3244,6 +3244,26 @@ async function toggleExpanded($: EngineInterface, id: number): Promise<void> {
   await update($, expandedTurn, now => (now === id ? null : id))
 }
 
+async function savedBarErrors($: EngineInterface): Promise<BarError[]> {
+  return barErrorsFrom(await readJsonFile($, `${await dataDir($)}/${BAR_ERRORS_FILE}`))
+}
+
+const barErrorsSeen = new Set<string>()
+let barThrown: { message: string; stack: string } | null = null
+
+async function noteBarError($: EngineInterface, surface: string, failure: { kind: 'throw' | 'timeout'; message?: string }): Promise<void> {
+  const message = failure.message ?? ''
+  const sig = `${failure.kind} ${message}`
+  if (barErrorsSeen.has(sig) || barErrorsSeen.size >= BAR_ERRORS_KEEP) return
+  barErrorsSeen.add(sig)
+  const stack = barThrown && message.includes(barThrown.message) ? barThrown.stack : ''
+  log($, `bar render failed: ${failure.kind} ${message} ${stack}`)
+  const at = new Date(await $.clock.now()).toISOString()
+  const entry = barErrorOf(failure, stack, { at, session: await $.session.id(), version: await ownVersion($), surface })
+  const list = [...(await savedBarErrors($)), entry].slice(-BAR_ERRORS_KEEP)
+  await $.fs.write(`${await dataDir($)}/${BAR_ERRORS_FILE}`, `${JSON.stringify(list, null, 2)}\n`)
+}
+
 async function dumpObject($: EngineInterface): Promise<Record<string, unknown>> {
   const inst = await installNow($)
   return {
@@ -4497,6 +4517,7 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    try {
     await ensureLang($)
     setSurface(e.surface)
     const sNow = await currentSettings($)
@@ -4576,6 +4597,27 @@ export const register: Register = on => {
         {isStrip && now ? liveStrip(ui, now, viewOf(sNow).info === 'full', e.surface, { isAlone: !bar }) : null}
         {slimRow}
       </ui.Box>
+    )
+    } catch (err) {
+      barThrown = { message: String((err as Error)?.message ?? err), stack: String((err as Error)?.stack ?? '') }
+      throw err
+    }
+  }).catch(async ($, e, next) => {
+    void noteBarError($, e.surface, next.error).catch(() => {})
+    if (e.props.hasSurvey && e.surface === 'terminal') return next(e)
+    const others = await next(e).catch(() => null)
+    const { Box, Text } = $.ui.resolve(e)
+    return (
+      <Box key={e.surface === 'terminal' ? 'ec-band-t' : 'ec-band'} flexDirection="column">
+        {others}
+        {e.props.hasSurvey ? null : (
+          <Box key="bar-error">
+            <Text color="error" wrap="truncate-end">
+              {barErrorText(next.error)}
+            </Text>
+          </Box>
+        )}
+      </Box>
     )
   })
 }

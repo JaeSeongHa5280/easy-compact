@@ -4,6 +4,13 @@ All notable changes to easy-compact. Versions follow [Semantic Versioning](https
 
 **Update:** send Claude `Update this plugin: easy-compact (claude plugin marketplace update easy-compact, then claude plugin update easy-compact@easy-compact)`, or run those two lines in a shell, then restart Claude — see [Update](README.md#update).
 
+## [2.3.1] — 2026-12-21
+
+**When easy-compact can't draw its bar, it now says so instead of leaving the space empty.**
+
+### Fixed
+- **The bar no longer disappears without a word** — if drawing the bar failed, the space above the input stayed empty with no message. Now a red line, *Easy Compact failed to draw its bar — …*, shows the error in the bar's place, and the bar comes back at the next draw that works. The error is also kept in `bar-errors.json` in easy-compact's data folder (the last 20), so you can attach it to a report.
+
 ## [2.3.0] — 2026-12-21
 
 **Today and this month now show without Node.js. The advisor features are gone — Claude Code turns the advisor off on January 5, 2027.**
