@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-2.3.1-4c9be8" alt="Version 2.3.1">
+  <img src="https://img.shields.io/badge/version-2.3.2-4c9be8" alt="Version 2.3.2">
   <img src="https://img.shields.io/badge/Claude_Code-plugin-D97757" alt="Claude Code plugin">
   <img src="https://img.shields.io/badge/requires-Claude_Code_2.1.295%2B-4c9be8" alt="Requires Claude Code 2.1.295 or later">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license">
@@ -112,6 +112,13 @@ claude plugin uninstall easy-compact@easy-compact
 No cloning into `~/.claude` and no `settings.json` edits are involved. Just want a break? [Turn the bar off](#hide-fold-bring-it-back) instead.
 
 </details>
+
+## What's new in 2.3.2
+
+**Opus 5.6 and Sonnet 5.6 are now counted at their own prices.**
+
+- **5.6 prices** — easy-compact used Opus 5 and Sonnet 5 prices for them, so cache reads came out 2 to 2.5 times too high and the suggested compact size came out smaller. Costs already saved that way are counted again the first time you open the session.
+- **Set the max context again for 5.6** — Claude Code keeps it per model, so a value you set for 5.5 doesn't apply to 5.6. Set it in Settings › **Compact**. Your 5.5 values stay.
 
 ## What's new in 2.3.1
 

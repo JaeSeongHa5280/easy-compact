@@ -1,9 +1,9 @@
 import type { CompactEvent, CtxPoint, StepDetail } from '../types'
-import { barAnimCss, CACHE_TTL_MIN, costOf, dayOf, engineOfLine, fmtTokens, LEVEL_HEX, levelOf, modelKey, ratesFor, thresholds, ttlOfTokens, writeRate } from './cost'
+import { barAnimCss, CACHE_TTL_MIN, costOf, dayOf, engineOfLine, fmtTokens, LEVEL_HEX, levelOf, modelKey, pricedAs, ratesFor, RATES_REV, thresholds, ttlOfTokens, writeRate } from './cost'
 import type { Tokens } from './cost'
 import { L } from './i18n'
 
-export type Flow = { points: CtxPoint[]; compactions: CompactEvent[]; questions?: number[]; shared?: Record<string, number>; inherited?: boolean; stale?: boolean }
+export type Flow = { points: CtxPoint[]; compactions: CompactEvent[]; questions?: number[]; shared?: Record<string, number>; inherited?: boolean; stale?: boolean; hasOldRates?: boolean }
 
 export const MAX_POINTS = 5000
 
@@ -452,6 +452,7 @@ export function serializeFlow(flow: Flow): string {
   return JSON.stringify({
     v: 5,
     a: 1,
+    ...(flow.hasOldRates ? {} : { r: RATES_REV }),
     m: models,
     ...(engines.length > 0 ? { e: engines } : {}),
     p,
@@ -464,7 +465,7 @@ export function serializeFlow(flow: Flow): string {
 
 export function parseFlowFile(text: string): Flow | null {
   try {
-    const raw = JSON.parse(text) as { v?: number; a?: unknown; m?: unknown; e?: unknown; p?: unknown; c?: unknown; q?: unknown; s?: unknown; i?: unknown }
+    const raw = JSON.parse(text) as { v?: number; a?: unknown; r?: unknown; m?: unknown; e?: unknown; p?: unknown; c?: unknown; q?: unknown; s?: unknown; i?: unknown }
     if ((raw.v !== 1 && raw.v !== 2 && raw.v !== 3 && raw.v !== 4 && raw.v !== 5) || !Array.isArray(raw.p) || !Array.isArray(raw.c)) return null
     const names = (list: unknown) => (Array.isArray(list) ? (list as unknown[]).map(x => (typeof x === 'string' ? x : '')) : [])
     const models = names(raw.m)
@@ -497,7 +498,8 @@ export function parseFlowFile(text: string): Flow | null {
         ? Object.fromEntries(Object.entries(raw.s as Record<string, unknown>).map(([k, v]) => [k, num(v)]))
         : undefined
     const inherited = raw.i === 1 ? true : raw.i === 0 ? false : undefined
-    const stale = raw.a !== 1 ? { stale: true } : {}
+    const hasOldRates = num(raw.r) < RATES_REV && points.some(p => pricedAs(p.model))
+    const stale = { ...(raw.a !== 1 || hasOldRates ? { stale: true } : {}), ...(hasOldRates ? { hasOldRates } : {}) }
     return fixAfters(dropFalseCompacts({ points, compactions, ...(questions ? { questions } : {}), ...(shared ? { shared } : {}), ...(inherited !== undefined ? { inherited } : {}), ...stale }))
   } catch {
     return null

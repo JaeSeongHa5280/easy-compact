@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-2.3.1-4c9be8" alt="버전 2.3.1">
+  <img src="https://img.shields.io/badge/version-2.3.2-4c9be8" alt="버전 2.3.2">
   <img src="https://img.shields.io/badge/Claude_Code-plugin-D97757" alt="Claude Code 플러그인">
   <img src="https://img.shields.io/badge/requires-Claude_Code_2.1.295%2B-4c9be8" alt="Claude Code 2.1.295 이상 필요">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT 라이선스">
@@ -112,6 +112,13 @@ claude plugin uninstall easy-compact@easy-compact
 `~/.claude` 에 clone 하거나 `settings.json` 을 고친 것이 없어 이것으로 끝입니다. 잠깐 쉬고 싶을 뿐이면 지우는 대신 [바를 끄세요](#숨기기--접기--다시-켜기).
 
 </details>
+
+## 2.3.2 에서 바뀐 것
+
+**Opus 5.6 과 Sonnet 5.6 금액을 제 요율로 셉니다.**
+
+- **5.6 요율** — 전에는 Opus 5 · Sonnet 5 요율로 세어 캐시 읽기가 2 ~ 2.5배로 나왔습니다. 컴팩트를 권하는 크기도 실제보다 작았습니다. 그렇게 저장된 금액은 그 세션을 처음 열 때 다시 셉니다.
+- **5.6 의 최대 컨텍스트는 다시 정하기** — Claude Code 가 모델마다 따로 저장해서 5.5 에 정한 값은 5.6 에 이어지지 않습니다. 설정 › **컴팩트** 에서 정합니다. 5.5 에 정한 값은 그대로 남습니다.
 
 ## 2.3.1 에서 바뀐 것
 

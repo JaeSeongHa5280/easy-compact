@@ -4,6 +4,18 @@ All notable changes to easy-compact. Versions follow [Semantic Versioning](https
 
 **Update:** send Claude `Update this plugin: easy-compact (claude plugin marketplace update easy-compact, then claude plugin update easy-compact@easy-compact)`, or run those two lines in a shell, then restart Claude — see [Update](README.md#update).
 
+## [2.3.2] — 2026-12-22
+
+**Opus 5.6 and Sonnet 5.6 are now counted at their own prices.**
+
+### Fixed
+- **Opus 5.6 and Sonnet 5.6 prices** — easy-compact had no price for them yet, so it used Opus 5 and Sonnet 5 prices and showed a ⚠ next to the amount. Cache reads came out 2.5 times too high on Opus 5.6 and twice too high on Sonnet 5.6. The next request, question costs, today and this month looked higher than they were, and the suggested compact size came out smaller. They now use the official prices: Opus 5.6 is $4 in, $20 out and $0.20 for cache reads per million tokens, Sonnet 5.6 is $2, $10 and $0.10. The session total was right all along, since Claude Code reports it.
+- **Costs already saved at the wrong prices** — the first time you open a session that used 5.6, its question costs, context flow and compact costs are counted again from the session record. A record over 4 MB needs Node.js for this. Sessions without 5.6 are left as they are.
+
+### Changed
+- **5.6 in the model lists** — the max context picker in Settings and the *same questions on another model* line now offer Opus 5.6 and Sonnet 5.6. If you set a max context for 5.5, its row and value stay.
+- **Max context for 5.6** — Claude Code keeps the max context per model, so a value you set for Opus 5.5 or Sonnet 5.5 doesn't apply to 5.6. easy-compact doesn't copy it for you. To use the same size, set it for 5.6 in Settings › **Compact**.
+
 ## [2.3.1] — 2026-12-21
 
 **When easy-compact can't draw its bar, it now says so instead of leaving the space empty.**

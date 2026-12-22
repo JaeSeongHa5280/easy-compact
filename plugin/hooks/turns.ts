@@ -1,5 +1,5 @@
 import type { CostParts, EffortOutput, LiveTurn, QuestionCells, RewriteWhy, StepDetail, StepSwitch, Tokens, TurnsOlder, TurnSummary } from '../types'
-import { costOf, dayOf, engineOfLine, modelKey, tailOf } from './cost'
+import { costAt, costOf, dayOf, engineOfLine, modelKey, pricedAs, ratesFor, tailOf } from './cost'
 import { advisorTokensOf } from './flow'
 import type { FlowRecord } from './flow'
 import { L } from './i18n'
@@ -208,6 +208,91 @@ export function turnsFromRecords(records: readonly FlowRecord[], agents: readonl
       turnId: `rebuilt-${i}`,
       rebuilt: true as const,
     }))
+}
+
+export type CompactFix = { atMs: number; before: number; from: number; to: number }
+
+type Point = Extract<FlowRecord, { kind: 'p' }>
+
+const sumCosts = (list: readonly CostParts[]): CostParts => list.reduce((a, c) => addCost(a, c), ZERO)
+
+const partsUsd = (p: Omit<CostParts, 'usd'>): CostParts => ({ ...p, usd: p.read + p.write + p.output + p.input })
+
+const agentCost = (d: StepDetail): CostParts =>
+  d.read === undefined ? { ...ZERO, usd: d.usd } : partsUsd({ read: d.read, write: d.write ?? 0, output: d.output ?? 0, input: d.input ?? 0 })
+
+function atNewRates(c: CostParts, model: string | undefined): CostParts {
+  const was = pricedAs(model)
+  const now = model ? ratesFor(model) : null
+  if (!was || !now) return c
+  return partsUsd({ read: (c.read / was.read) * now.read, write: (c.write / was.write1h) * now.write1h, output: (c.output / was.output) * now.output, input: (c.input / was.input) * now.input })
+}
+
+const minus = (a: CostParts, b: CostParts): CostParts => ({ read: a.read - b.read, write: a.write - b.write, output: a.output - b.output, input: a.input - b.input, usd: a.usd - b.usd })
+
+function compactFixOf(d: StepDetail | undefined, left: CostParts, records: readonly FlowRecord[], from: number): { fix: CompactFix; diff: CostParts } | null {
+  const at = d ? records.findLastIndex(r => r.kind === 'c' && r.atMs > from && r.pre === d.compact?.before) : -1
+  const boundary = records[at]
+  if (!d || boundary?.kind !== 'c') return null
+  const old = partsUsd(left)
+  if (Math.abs(old.usd - d.usd) > d.usd * 0.02) return null
+  const now = atNewRates(old, records.slice(0, at).findLast((r): r is Point => r.kind === 'p')?.model)
+  return now === old ? null : { fix: { atMs: boundary.atMs, before: boundary.pre, from: d.usd, to: now.usd }, diff: minus(now, old) }
+}
+
+export function repriceFromRecords(list: readonly TurnSummary[], records: readonly FlowRecord[]): { turns: TurnSummary[]; fixes: CompactFix[] } {
+  const points = records.filter((r): r is Point => r.kind === 'p')
+  const nowOf = (p: Point) => costOf(p.tokens, p.model, undefined, dayOf(p.atMs), p.engine ?? null) ?? ZERO
+  const wasOf = (p: Point) => {
+    const was = pricedAs(p.model)
+    return was ? costAt(p.tokens, was) : nowOf(p)
+  }
+  const fixes: CompactFix[] = []
+  const turns = list.map((t, i) => {
+    const from = i > 0 ? list[i - 1]!.atMs : -Infinity
+    const main = points.filter(p => p.atMs > from && p.atMs <= t.atMs + 2_000).slice(-t.steps)
+    const lines = t.details ?? []
+    const agents = lines.filter(d => d.agent)
+    if (main.length !== t.steps || ![...main, ...agents].some(x => pricedAs(x.model))) return t
+
+    const was = sumCosts([...main.map(wasOf), ...agents.map(agentCost)])
+    const now = sumCosts([...main.map(nowOf), ...agents.map(d => atNewRates(agentCost(d), d.model))])
+    const compacts = lines.filter(d => d.compact && d.usd > 0)
+    const compactUsd = compacts.reduce((n, d) => n + d.usd, 0)
+    const rest = (t.appUsd ?? 0) + (t.advisorUsd ?? 0)
+    const stored = t.cost.usd - rest - compactUsd
+    const gap = Math.abs(stored - was.usd)
+    if (compacts.length > 1 || gap > was.usd * 0.02 || Math.abs(stored - now.usd) <= gap) return t
+
+    const left = minus(t.cost, was)
+    const compact = compactFixOf(compacts[0], left, records, from)
+    if (compact) fixes.push(compact.fix)
+    const isMain = (d: StepDetail) => !d.agent && !d.app && !d.compact
+    let at = main.length - lines.filter(isMain).length
+    const details = lines.map(d => {
+      if (compact && d === compacts[0]) return { ...d, usd: compact.fix.to }
+      if (d.agent) return d.read === undefined || !pricedAs(d.model) ? d : { ...d, ...atNewRates(agentCost(d), d.model) }
+      const p = isMain(d) ? main[at++] : undefined
+      if (!p || !pricedAs(p.model)) return d
+      const c = nowOf(p)
+      return {
+        ...d,
+        usd: c.usd,
+        ...(d.write !== undefined ? { write: c.write } : {}),
+        ...(d.rewrite !== undefined ? { rewrite: atNewRates({ ...ZERO, write: d.rewrite }, p.model).write } : {}),
+      }
+    })
+    const rewrites = (ds: readonly StepDetail[]) => ds.reduce((n, d) => n + (d.rewrite ?? 0), 0)
+    const [rewriteWas, rewriteNow] = [rewrites(lines), rewrites(details)]
+    return {
+      ...t,
+      cost: addCost(addCost(now, left), compact?.diff ?? null),
+      ...(t.details ? { details } : {}),
+      ...(t.rewriteUsd !== undefined && rewriteWas > 0 ? { rewriteUsd: (t.rewriteUsd * rewriteNow) / rewriteWas } : {}),
+      ...(t.outputByEffort && was.output > 0 ? { outputByEffort: t.outputByEffort.map(e => ({ ...e, usd: (e.usd * now.output) / was.output })) } : {}),
+    }
+  })
+  return { turns, fixes }
 }
 
 export const SWITCHES_KEEP = 20

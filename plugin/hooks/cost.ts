@@ -25,10 +25,12 @@ const PRICE_TABLE: PriceRow[] = [
   { match: /(fable|mythos)-5-2/, base: rates('Fable 5.2', 8, 40, 0.2) },
   { match: /(fable|mythos)-5-1/, base: rates('Fable 5.1', 10, 50, 0.25) },
   { match: /(fable|mythos)-5/, base: rates('Fable 5', 10, 50, 1) },
+  { match: /opus-5-6/, base: rates('Opus 5.6', 4, 20, 0.2) },
   { match: /opus-5-5/, base: rates('Opus 5.5', 4, 20, 0.2) },
   { match: /opus-5/, base: rates('Opus 5', 5, 25, 0.5) },
   { match: /opus-4-[5-8]/, base: rates('Opus 4.x', 5, 25, 0.5) },
   { match: /opus-4/, base: rates('Opus 4 · 4.1', 15, 75, 1.5) },
+  { match: /sonnet-5-6/, base: rates('Sonnet 5.6', 2, 10, 0.1) },
   { match: /sonnet-5-5/, base: rates('Sonnet 5.5', 2, 10, 0.1), history: [{ until: '2026-10-16', minEngine: '2.1.299', base: rates('Sonnet 5.5', 2, 10, 0.2), announced: '2026-10-07' }] },
   { match: /sonnet-5/, base: rates('Sonnet 5.x', 2, 10, 0.2) },
   { match: /sonnet-4/, base: rates('Sonnet 4.x', 3, 15, 0.3) },
@@ -42,7 +44,25 @@ const PRICE_TABLE: PriceRow[] = [
   { match: /3-5-haiku/, base: rates('Haiku 3.5', 0.8, 4, 0.08) },
 ]
 
-export const CURRENT_MODELS: readonly string[] = ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']
+export const RATES_REV = 1
+
+const PRICED_AS: readonly { match: RegExp; base: Rates }[] = [
+  { match: /opus-5-6/, base: rates('Opus 5', 5, 25, 0.5) },
+  { match: /sonnet-5-6/, base: rates('Sonnet 5.x', 2, 10, 0.2) },
+]
+
+export function pricedAs(model: string | undefined): Rates | null {
+  return model ? (PRICED_AS.find(r => r.match.test(model))?.base ?? null) : null
+}
+
+export const OPUS_NOW = 'claude-opus-5-6'
+const SONNET_NOW = 'claude-sonnet-5-6'
+
+export const CURRENT_MODELS: readonly string[] = ['claude-fable-5-2', OPUS_NOW, SONNET_NOW, 'claude-haiku-5-5']
+
+export function hasRuleWindow(id: string): boolean {
+  return CURRENT_MODELS.includes(id) || id === 'claude-opus-5-5' || id === 'claude-sonnet-5-5'
+}
 
 const KNOWN_MODELS = new Set([
   'fable-5-2',
@@ -51,6 +71,7 @@ const KNOWN_MODELS = new Set([
   'mythos-5-2',
   'mythos-5-1',
   'mythos-5',
+  'opus-5-6',
   'opus-5-5',
   'opus-5',
   'opus-4-5',
@@ -60,6 +81,7 @@ const KNOWN_MODELS = new Set([
   'opus-4',
   'opus-4-0',
   'opus-4-1',
+  'sonnet-5-6',
   'sonnet-5-5',
   'sonnet-5',
   'sonnet-4-5',
@@ -288,7 +310,10 @@ export function thresholds(): Thresholds {
 export function costOf(t: Tokens, model: string, writeTtl: number = CACHE_TTL_MIN, day: string | null = null, engine: string | null = null): CostParts | null {
   const prompt = t.input_tokens + t.cache_read_input_tokens + t.cache_creation_input_tokens
   const r = ratesFor(model, prompt, day, engine)
-  if (!r) return null
+  return r ? costAt(t, r, writeTtl) : null
+}
+
+export function costAt(t: Tokens, r: Rates, writeTtl: number = CACHE_TTL_MIN): CostParts {
   const read = (t.cache_read_input_tokens * r.read) / 1e6
   const m5 = t.cache_creation_5m ?? 0
   const h1 = t.cache_creation_1h ?? 0
@@ -577,8 +602,7 @@ export function compactPayoff(ctx: number, inputs: CompactInputs, model: string,
 
 export function otherModelOf(model: string): string | null {
   if (!ratesFor(model)) return null
-  if (/opus/.test(model)) return 'claude-sonnet-5-5'
-  return 'claude-opus-5-5'
+  return /opus/.test(model) ? SONNET_NOW : OPUS_NOW
 }
 
 export function repriceTurns(

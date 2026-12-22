@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { AgentRun } from './turns'
+import type { AgentRun, CompactFix } from './turns'
 import type { EngineInterface, Register } from 'claude-code'
 import type {
   AutoState,
@@ -75,6 +75,8 @@ import {
   cacheRankOf,
   modelName,
   CURRENT_MODELS,
+  hasRuleWindow,
+  OPUS_NOW,
 } from './cost'
 import type { CompactMix } from './cost'
 import { ARRIVE_SETTLE_MS, clearArrival, drawingBar, endFlash, FLASH_STEP_MS, markArrival, noteRank, stepFlash, takeArrival } from './flash'
@@ -92,7 +94,7 @@ import {
   OUTPUT_GUESS,
   SUMMARY_GUESS,
 } from './optimal'
-import { afterGuess, afterInNowTokens, compactJustMeasured, compactSince, compactSummary, costScanFromLines, costScanOf, fitTokens, fixedHintOf, fixedOf, flowFromRecords, judgeMeasure, judgeOwn, judgeRequest, lacksModels, lastBoundaryAfter, lastCtxOf, lastMainTtl, missReasonIn, MAX_POINTS, mergeMeasured, parseFlowFile, pendingCompact, recordsFromLines, restoredOf, scanTranscript, serializeFlow, sharedFor, syncCompactAfter, extraPerCall, ultraStateOf, withPoint, withQuestion, recordsFromTranscript, stepCtxOf } from './flow'
+import { afterGuess, afterInNowTokens, compactJustMeasured, compactSince, compactSummary, costScanFromLines, costScanOf, fitTokens, fixedHintOf, fixedOf, flowFromRecords, judgeMeasure, judgeOwn, judgeRequest, lacksModels, lastBoundaryAfter, lastCtxOf, lastMainTtl, missReasonIn, MAX_POINTS, mergeMeasured, parseFlowFile, pendingCompact, recordsFromLines, restoredOf, serializeFlow, sharedFor, syncCompactAfter, extraPerCall, ultraStateOf, withPoint, withQuestion, recordsFromTranscript, stepCtxOf } from './flow'
 import type { Boundary, CompactResultLike } from './flow'
 import type { CostScan, FixedStored, Flow, FlowRecord } from './flow'
 import type { Tokens } from './cost'
@@ -125,7 +127,7 @@ import type { Lang } from './i18n'
 import { changeRange, changelogItems, changelogVersionsBetween, engineBelow, installedFrom, marketVersionOf, MIN_ENGINE, pluginDataId, syncedFrom, versionGt } from './paths'
 import type { AutoPaneActions, AutoPaneInfo, SettingsActions, SettingsTab } from './ui-settings'
 import type { AutoZone, EngineAuto } from './settings'
-import { agentRunFromText, cellScopeOf, foldOlder, nextEffortOutput, nextQuestionCells, nextSwitches, NO_OLDER, olderFromRebuilt, olderOf, parseTurnsFile, parseTurnsOlder, serializeTurns, TURNS_KEEP, trimDetails, turnsFromRecords, withAgentStep, withAppStep, withCellScopes, withoutAdvisorLine, withRewriteWhy } from './turns'
+import { agentRunFromText, cellScopeOf, foldOlder, nextEffortOutput, nextQuestionCells, nextSwitches, NO_OLDER, olderFromRebuilt, olderOf, parseTurnsFile, parseTurnsOlder, repriceFromRecords, serializeTurns, TURNS_KEEP, trimDetails, turnsFromRecords, withAgentStep, withAppStep, withCellScopes, withoutAdvisorLine, withRewriteWhy } from './turns'
 import { AFTER_KEY, FIXED_KEY, SHARED_KEY, AGENT_LIST_TRIES, AGENT_QUIET_MS, APPLY_TOTAL_MS, APP_FIX_MS, CARDS_OPEN_DEFAULT, CHECK_TOTAL_MS, CTX_RANK, DIAG_CLOSED, GAUGE_NOTE_KEY, GAUGE_NOTE_MS, GAUGE_SHRINK_MS, KEPT_KEY, LEDGER_COMPACTS_MAX, LIMITS_FILE, MIX_KEY, NODE_NOTE_KEY, OLD_DEFAULT_RANGE, OUTPUT_KEY, PANE, PANE_AUTO_KEEP, PANE_AUTO_KEY, PANE_EVENT_KEY, PANE_MODE_KEY, PER_Q_MIN, PER_Q_WINDOW, READ_LIMIT, SAVE_KEEP, SEEN_VERSION_KEY, SETTINGS_OPEN_DEFAULT, SPEND_RETRY_MS, SUMMARY_KEY, UPDATE_GRACE_MS, UPDATE_IDLE, URGENCY_RANK, agentInfo, freshestLimits, listedAgents, paneLog, parseSharedLimits, sessRankOf, spendColors } from './state'
 import type { PaneEvent, Urgency } from './state'
 import { linesByRange, measureSpend } from '../tools/spend-core.mjs'
@@ -938,6 +940,10 @@ let isOlderUnknown = false
 
 let isTurnsFresh = false
 
+let turnsReady: Promise<void> = Promise.resolve()
+
+let hasOldRates = false
+
 async function loadTurns($: EngineInterface): Promise<void> {
   let saved: TurnSummary[] | null = null
   let fileOlder: TurnsOlder | null = null
@@ -1115,20 +1121,20 @@ async function writeFlow($: EngineInterface, flow: Flow): Promise<void> {
   await update($, flowShared, () => shared)
   await update($, flowInherited, () => inherited)
   void flowFile($)
-    .then(path => $.fs.write(path, serializeFlow({ ...flow, questions, shared, ...(inherited !== null ? { inherited } : {}) })))
+    .then(path => $.fs.write(path, serializeFlow({ ...flow, questions, shared, hasOldRates, ...(inherited !== null ? { inherited } : {}) })))
     .catch(() => {})
 }
 
-async function importFlow($: EngineInterface): Promise<Flow> {
+async function readRecords($: EngineInterface): Promise<FlowRecord[] | null> {
   const path = await transcriptPath($)
   const own = await $.session.id()
   let size: number
   try {
     size = (await $.fs.stat(path)).size
   } catch {
-    return { points: [], compactions: [], inherited: false }
+    return null
   }
-  if (size <= READ_LIMIT) return scanTranscript(await $.fs.read(path), own)
+  if (size <= READ_LIMIT) return recordsFromTranscript(await $.fs.read(path), own)
   const mb = Math.round(size / 1048576)
   let ran: Awaited<ReturnType<EngineInterface['process']['run']>>
   try {
@@ -1138,7 +1144,42 @@ async function importFlow($: EngineInterface): Promise<Flow> {
   }
   if (ran.exitCode !== 0)
     throw new Error(L(`기록이 ${mb}MB 라 node 로 읽으려 했으나 실패(${ran.exitCode})`, `The transcript is ${mb}MB; reading it with node failed (${ran.exitCode})`))
-  return flowFromRecords(recordsFromLines(ran.stdout))
+  return recordsFromLines(ran.stdout)
+}
+
+async function importFlow($: EngineInterface, onRecords?: (records: readonly FlowRecord[]) => Promise<void>): Promise<Flow> {
+  const records = await readRecords($)
+  if (records === null) return { points: [], compactions: [], inherited: false }
+  await onRecords?.(records).catch(() => {})
+  return flowFromRecords(records)
+}
+
+async function repriceOld($: EngineInterface, records: readonly FlowRecord[], saved: Flow['compactions']): Promise<void> {
+  await turnsReady
+  let fixes: CompactFix[] = []
+  let isChanged = false
+  await update($, turnSummaries, list => {
+    const got = repriceFromRecords(list, records)
+    fixes = got.fixes
+    isChanged = got.turns.some((t, i) => t !== list[i])
+    return isChanged ? got.turns : list
+  })
+  if (!isChanged) return
+  saveTurns($)
+  $.ui.invalidate('ui.render')
+  if (fixes.length === 0) return
+  const same = (before: number, usd: number | null) => fixes.find(f => f.before === before && usd !== null && Math.abs(f.from - usd) < 1e-6)
+  for (const c of saved) c.costUsd = same(c.before, c.costUsd)?.to ?? c.costUsd
+  const path = `${await dataDir($)}/extra/${await $.session.id()}.json`
+  const j = (await readJsonFile($, path)) as { v?: unknown; days?: Record<string, number>; compacts?: [number, number][] } | null
+  if (j?.v !== 1 || !j.days) return
+  const days = { ...j.days }
+  const compacts = (j.compacts ?? []).map(([before, usd]): [number, number] => {
+    const f = same(before, usd)
+    if (f && days[spendDay(f.atMs)] !== undefined) days[spendDay(f.atMs)] = Math.max(0, days[spendDay(f.atMs)]! + f.to - f.from)
+    return [before, f?.to ?? usd]
+  })
+  await $.fs.write(path, JSON.stringify({ ...j, days, compacts }))
 }
 
 async function loadFlow($: EngineInterface, opts: { fromTranscript: boolean } = { fromTranscript: false }): Promise<void> {
@@ -1147,12 +1188,20 @@ async function loadFlow($: EngineInterface, opts: { fromTranscript: boolean } = 
     let flow: Flow | null = null
     let saved: Flow['compactions'] = []
     let stale: Flow | null = null
+    let onRecords: ((records: readonly FlowRecord[]) => Promise<void>) | undefined
     if (!opts.fromTranscript) {
       try {
         flow = parseFlowFile(await $.fs.read(await flowFile($)))
       } catch {
         flow = null
       }
+      hasOldRates = flow?.hasOldRates === true
+      if (hasOldRates)
+        onRecords = async records => {
+          if (records.length === 0) return
+          await repriceOld($, records, saved)
+          hasOldRates = false
+        }
       if (flow && (lacksModels(flow) || flow.questions === undefined || flow.shared === undefined)) {
         saved = flow.compactions
         flow = null
@@ -1164,12 +1213,12 @@ async function loadFlow($: EngineInterface, opts: { fromTranscript: boolean } = 
     }
     if (flow === null && stale !== null) {
       const old = stale
-      flow = await importFlow($).then(
+      flow = await importFlow($, onRecords).then(
         f => (f.points.length === 0 && old.points.length > 0 ? old : f),
         () => old,
       )
     }
-    flow ??= await importFlow($)
+    flow ??= await importFlow($, onRecords)
     await writeFlow($, {
       points: flow.points,
       compactions: mergeMeasured(flow.compactions, [...old, ...saved]),
@@ -2849,7 +2898,7 @@ async function autoInfoOf($: EngineInterface): Promise<AutoPaneInfo> {
   if (engineDraft !== null && engineDraft.model !== model) dropEngineDraft()
   const eng = engineAutoNow()
   const savedOf = savedWindowOf
-  const baseOf = (id: string) => baseWindowFrom(s.engineSeen[id], engineNow, CURRENT_MODELS.includes(id))
+  const baseOf = (id: string) => baseWindowFrom(s.engineSeen[id], engineNow, hasRuleWindow(id))
   const want = wantNow(s.engineWant[modelId], eng)
   if (engineAsk !== null && engineAsk.model !== model) engineAsk = null
   const ids = [...new Set([...CURRENT_MODELS, ...otherWindows.map(o => modelKey(o.id)), ...Object.keys(s.engineWant)])].filter(id => id !== '' && id !== modelId)
@@ -3897,8 +3946,8 @@ export const register: Register = on => {
     await syncStatusLine($).catch(() => {})
     paneStartAt = await $.clock.now()
     await autoOpenPane($).catch(() => {})
-    void loadTurns($)
-      .catch(() => {})
+    turnsReady = loadTurns($).catch(() => {})
+    void turnsReady
       .then(() => loadCostBase($))
       .then(() => refreshUsage($, { categories: false, pushHistory: false }))
       .catch(() => {})
@@ -4380,7 +4429,7 @@ export const register: Register = on => {
       const sSet = sNowPane
       const estSet = u ? estimateFor(u, nowMs) : null
       const lastSum = allSums.length > 0 ? allSums[allSums.length - 1]! : null
-      const pvModel = u?.model ?? ((await $.session.model().catch(() => '')) || 'claude-opus-5-5')
+      const pvModel = u?.model ?? ((await $.session.model().catch(() => '')) || OPUS_NOW)
       const pvTurn = lastSum ?? sampleTurn(nowMs, pvModel)
       setBandOrder(sSet.bandOrder)
       const setTab = await read($, settingsTab)
